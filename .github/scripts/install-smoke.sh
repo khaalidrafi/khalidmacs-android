@@ -27,8 +27,18 @@ set -eux
 
 # The artifacts preserve the build output paths (flavor/release/...),
 # so the APKs land in nested directories under apks/ -- find, not glob.
+# NOT a `while read` loop over a pipe: adb commands inside the loop
+# body CONSUME the loop's stdin (the remaining APK list), so read hits
+# EOF after the first iteration and the loop ends as a false green --
+# exactly the bug that left the TERMUX flavor (the one the Owner
+# actually uses) silently unlaunched in the first version of this
+# gate. A for-loop over the pre-collected list cannot lose input.
 found="$(find apks -name '*.apk' -type f | sort)"
 [ -n "${found}" ] || { echo "::error::no APK artifacts to test"; exit 1; }
+apk_count="$(printf '%s\n' "${found}" | wc -l)"
+echo "testing ${apk_count} APK artifact(s)"
+[ "${apk_count}" -ge 4 ] \
+  || echo "::warning::fewer than 4 APK artifacts found; expected 4 (2 flavors x 2 ABIs)"
 
 # The launcher activity is the merged manifest's single MAIN/LAUNCHER
 # entry: GNU Emacs' EmacsActivity (Emacshell's own manifest moves every
@@ -45,7 +55,7 @@ LAUNCHER_ACTIVITY="org.gnu.emacs.EmacsActivity"
 GRACE_SECS=90
 WATCH_SECS=30
 
-echo "${found}" | while IFS= read -r apk; do
+for apk in ${found}; do
   case "${apk}" in
     *termux*) pkg=tech.khalidrafi.khalidmacs.termux; flavor=termux ;;
     *distro*) pkg=tech.khalidrafi.khalidmacs.distro; flavor=distro ;;
