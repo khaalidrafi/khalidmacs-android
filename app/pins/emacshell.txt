@@ -9,4 +9,4 @@
 # install gate -- check.sh 59/59 + ERT 6/6).
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=0587617f3f60f26573a9d4def17d9c47141fe61f
+commit=1c6ed1e744f168f9d14afc55f782be1923fff74e
