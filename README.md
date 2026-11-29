@@ -74,7 +74,14 @@ with GitHub CI:
   predates it.
 * **Feature flags** — built with Emacshell's build-flag system
   (`-Pemacs.features=autofill` by default; the workflow's
-  `emacs_features` input).
+  `emacs_features` input).  The autofill flag makes the app Android's
+  autofill PROVIDER: passwords from the pass(1) store
+  (`~/.password-store`) fill in OTHER apps; the `password-store-android`
+  pkg (bundled at a pin) manages the same store from Emacs
+  (auth-source-pass + the feature bridge).
+* **Own identity** — `-Papp.appIdBase=khalidmacs`:
+  `tech.khalidrafi.khalidmacs.{termux,distro}`, so the personal app
+  installs SIDE BY SIDE with the Emacshell apps.
 * **Supply chain** — the custom-prefix bootstraps are downloaded from
   the public `emacshell-packages-*` releases and are
   sha256-verified by Emacshell's own gradle pin check; the GNU Emacs
@@ -83,9 +90,14 @@ with GitHub CI:
 Build it: **Actions → khalidmacs → Run workflow** (defaults build the
 pinned Emacshell with the autofill flag; `emacshell_ref` overrides the
 pin for an experiment).  Artifacts land per flavor + Android level
-(`khalidmacs-{termux,distro}-android{10+,7-}-apk`); they are unsigned
-unless the `EMACSHELL_KEYSTORE_B64` / `EMACSHELL_KEYSTORE_PASSWORD`
-secrets are set on this repo.
+(`khalidmacs-{termux,distro}-android{10+,7-}-apk`).  Every artifact is
+SIGNED — with the repo release keystore when the
+`EMACSHELL_KEYSTORE_B64` / `EMACSHELL_KEYSTORE_PASSWORD` secrets are
+set (they are; 2026-11-30), else with an ephemeral CI key that
+installs but cannot upgrade a release-key install — and the
+`install-smoke` job boots an emulator and INSTALLS every APK before
+any release is cut (Owner order 2026-11-30, after the v0.1.0
+"App not installed as package appears to be invalid" report).
 
 Bumping the base: update `commit=` in `app/pins/emacshell.txt`
 deliberately (the overlay verifies itself against the tree and fails
