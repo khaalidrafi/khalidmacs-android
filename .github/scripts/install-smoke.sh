@@ -1,35 +1,54 @@
 #!/bin/bash
-# install-smoke.sh -- the khalidmacs APK installation test.
+# install-smoke.sh -- the khalidmacs APK installation + LAUNCH test.
 #
-# WHY (Owner order, Discord #hq, 2026-11-30): "You don't have enough
-# tests for khalidmacs app, and that's why you missed the installation
-# bug. Please cover APK installation in your tests."  The v0.1.0
-# release APKs were unsigned artifacts and Android refused them with
-# "App not installed as package appears to be invalid"; no test
-# noticed because nothing ever TRIED to install a built artifact.
+# WHY (Owner orders, Discord #hq): "You don't have enough tests for
+# khalidmacs app, and that's why you missed the installation bug.
+# Please cover APK installation in your tests." (2026-11-30) -- covered
+# below by installing every built APK.  And "Khalidmacs crashes at
+# launch. Bruh, please test well!" (2026-11-30) -- the v0.1.1 release
+# APKs INSTALLED fine but crashed the moment the Owner opened them,
+# because no test ever LAUNCHED the app: installation proves the
+# manifest and signature; only a launch exercises Application.onCreate,
+# the Emacs native start, the bootstrap kick-off and the feature
+# bridge.  Every APK is therefore also STARTED on the emulator below and
+# the process must SURVIVE with no fatal crash in logcat.
 #
 # Invoked as ONE line by the android-emulator-runner action (its
 # parseScript() runs every line of `script:` as its own sh -c, so
 # shell state must live in this file, not across script lines -- the
 # same trap Emacshell's emulator.yml documents from run 45244076439).
-# bash (not POSIX sh) on purpose: the arithmetic and the loop are
+# bash (not POSIX sh) on purpose: the arithmetic and the loops are
 # clearer than dash gymnastics.
 #
-# Every APK produced by the build matrix is asserted three ways: the
-# app label carries the Khalidmacs brand (aapt2 badging, on the host --
-# dumpsys does not print labels), the package installs and appears on
-# the emulator, and the manifest carries the autofill service (when
-# the build ran with the autofill flag).
+# Logcat from every launch is written to launch-<flavor>.log next to
+# this process's cwd, for the workflow's artifact upload step (success
+# or failure -- a green gate still wants its logcat readable).
 set -eux
 
 # The artifacts preserve the build output paths (flavor/release/...),
 # so the APKs land in nested directories under apks/ -- find, not glob.
 found="$(find apks -name '*.apk' -type f | sort)"
 [ -n "${found}" ] || { echo "::error::no APK artifacts to test"; exit 1; }
+
+# The launcher activity is the merged manifest's single MAIN/LAUNCHER
+# entry: GNU Emacs' EmacsActivity (Emacshell's own manifest moves every
+# Termux launcher filter off it; see emacs/src/main/AndroidManifest.xml
+# in the Emacshell tree).
+LAUNCHER_ACTIVITY="org.gnu.emacs.EmacsActivity"
+
+# How long a freshly started app has to prove it is alive, and how
+# long to keep watching after that.  Under the emulator's ARM
+# translation the native Emacs start and the first-launch bootstrap
+# extraction are SLOW; 90s of grace + 30s of watching catches a
+# crash-at-launch (which happens within the first seconds) without
+# flaking on translation slowness.
+GRACE_SECS=90
+WATCH_SECS=30
+
 echo "${found}" | while IFS= read -r apk; do
   case "${apk}" in
-    *termux*) pkg=tech.khalidrafi.khalidmacs.termux ;;
-    *distro*) pkg=tech.khalidrafi.khalidmacs.distro ;;
+    *termux*) pkg=tech.khalidrafi.khalidmacs.termux; flavor=termux ;;
+    *distro*) pkg=tech.khalidrafi.khalidmacs.distro; flavor=distro ;;
     *) echo "::error::unrecognized artifact ${apk}"; exit 1 ;;
   esac
   # label + package checks on the host (dumpsys prints no labels;
@@ -50,8 +69,49 @@ echo "${found}" | while IFS= read -r apk; do
   else
     echo "::warning::no autofill service component in ${apk} (build without the autofill flag?)"
   fi
-  adb uninstall "${pkg}"
   echo "INSTALL OK: ${apk}"
+
+  # --- LAUNCH gate: start the app and demand the process survive ------
+  # Logcat is cleared first so the crash scan below sees only this
+  # launch, not the install noise before it.
+  adb logcat -c 2>/dev/null || true
+  adb shell am start -W -n "${pkg}/${LAUNCHER_ACTIVITY}"
+  deadline=$(( $(date +%s) + GRACE_SECS ))
+  pid=""
+  while [ "$(date +%s)" -lt "${deadline}" ]; do
+    pid="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
+    [ -n "${pid}" ] && break
+    sleep 5
+  done
+  [ -n "${pid}" ] || { adb logcat -d > "launch-${flavor}.log" 2>/dev/null || true
+    echo "::error::${pkg} never showed a live process within ${GRACE_SECS}s of launch (crashed at launch?)"; exit 1; }
+
+  # Keep watching: a crash-at-launch can also strike a few seconds
+  # into the first activity (native init, bootstrap kick-off).
+  sleep "${WATCH_SECS}"
+  pid2="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
+  adb logcat -d > "launch-${flavor}.log" 2>/dev/null || true
+  [ -n "${pid2}" ] || { echo "::error::${pkg} process died within ${WATCH_SECS}s of the first frame (pid was ${pid}); see the launch logcat artifact"; exit 1; }
+
+  # Java + native crash markers, this package only.  The fatal-signal
+  # scan matches the process NAME, not the pid (pid reuse under
+  # translation is rare but the name is unambiguous).
+  if grep -q 'FATAL EXCEPTION' "launch-${flavor}.log"; then
+    echo "::error::FATAL EXCEPTION during the launch of ${pkg}; crash excerpt follows"
+    grep -A 25 'FATAL EXCEPTION' "launch-${flavor}.log" | head -40 \
+      | sed 's/^/logcat: /' || true
+    exit 1
+  fi
+  if grep -q "Fatal signal.*(${pkg})" "launch-${flavor}.log"; then
+    echo "::error::native fatal signal during the launch of ${pkg}; see the launch logcat artifact"
+    exit 1
+  fi
+
+  # Stop the app between flavors so the next launch is a real
+  # cold start, and the next APK's first-launch bootstrap runs.
+  adb shell am force-stop "${pkg}" || true
+  adb uninstall "${pkg}" || true
+  echo "LAUNCH OK: ${apk} (pid ${pid} alive ${WATCH_SECS}s after first frame)"
 done
 
-echo "install-smoke: every produced APK installed and asserted on the emulator"
+echo "install-smoke: every produced APK installed AND launched; all processes survived"

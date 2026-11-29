@@ -28,7 +28,7 @@ on:
         default: 'autofill'
   push:
     branches: [ai/khalidmacs, main]
-    paths: [app/**, .github/workflows/khalidmacs.yml]
+    paths: [app/**, .github/scripts/**, .github/workflows/khalidmacs.yml]
 
 permissions:
   contents: read
@@ -222,14 +222,18 @@ jobs:
   # --- APK installation test (Owner order, 2026-11-30) ------------------
   # "You don't have enough tests for khalidmacs app, and that's why
   # you missed the installation bug. Please cover APK installation in
-  # your tests."  The v0.1.0 release APKs were unsigned and Android
-  # refused them with "App not installed as package appears to be
-  # invalid" -- and no test noticed, because nothing ever TRIED to
-  # install a built artifact. This job boots a real emulator and
-  # installs EVERY produced APK: unsigned, wrongly-signed, or broken
-  # artifacts turn this job red before any release.
+  # your tests." (2026-11-30) The v0.1.0 release APKs were unsigned and
+  # Android refused them with "App not installed as package appears to
+  # be invalid" -- no test ever TRIED to install a built artifact. Then
+  # v0.1.1 installed fine but "Khalidmacs crashes at launch. Bruh,
+  # please test well!" (2026-11-30): no test had ever STARTED the app
+  # either. This job boots a real emulator and, for every produced
+  # APK: installs it, LAUNCHES it, demands the process survive the
+  # first frame with no fatal crash in logcat, and uploads that logcat
+  # either way. Unsigned/wrongly-signed/broken/unlaunchable artifacts
+  # all turn this job red before any release.
   install-smoke:
-    name: install-smoke (emulator installs every APK)
+    name: install-smoke (emulator installs AND launches every APK)
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -287,3 +291,16 @@ jobs:
             -gpu swiftshader_indirect -noaudio -no-boot-anim
             -camera-back none -camera-front none -feature -Vulkan
           script: bash .github/scripts/install-smoke.sh
+
+      # The launch gate writes launch-<flavor>.log next to the runner's
+      # cwd; upload it on success AND failure -- a green launch still
+      # wants readable evidence, and a red one is undiagnosable without
+      # the crash logcat (the 2026-11-30 crash-at-launch report).
+      - name: Upload the launch logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: khalidmacs-launch-logcat-${{ github.run_id }}
+          path: launch-*.log
+          if-no-files-found: ignore
+          retention-days: 14
