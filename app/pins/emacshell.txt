@@ -15,4 +15,4 @@
 # evidence).
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=8598ee6
+commit=8598ee659afda67281fba2d74de1ad3eb536a34c
