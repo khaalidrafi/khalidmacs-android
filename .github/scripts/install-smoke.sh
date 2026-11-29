@@ -46,14 +46,18 @@ echo "testing ${apk_count} APK artifact(s)"
 # in the Emacshell tree).
 LAUNCHER_ACTIVITY="org.gnu.emacs.EmacsActivity"
 
-# How long a freshly started app has to prove it is alive, and how
-# long to keep watching after that.  Under the emulator's ARM
-# translation the native Emacs start and the first-launch bootstrap
-# extraction are SLOW; 90s of grace + 30s of watching catches a
-# crash-at-launch (which happens within the first seconds) without
-# flaking on translation slowness.
+# How long a freshly started app has to prove it is alive (the first
+# frame under ARM translation is slow), and how long to keep
+# watching the WHOLE first boot afterwards.  The first boot does the
+# bootstrap extraction (a minute+ under translation), then the full
+# native Emacs start, then site-start.el loads the bundled config
+# fleet (khalidmacs: barebones + common + pkgs).  A crash anywhere in
+# that sequence is "crashes at launch" to the Owner -- so the gate
+# must poll the process through the ENTIRE window, not just 30s of
+# it, and only then judge (run 46303007724 proved 30s green while
+# the real device died later in startup).
 GRACE_SECS=90
-WATCH_SECS=30
+WATCH_SECS=180
 
 for apk in ${found}; do
   case "${apk}" in
@@ -96,12 +100,22 @@ for apk in ${found}; do
   [ -n "${pid}" ] || { adb logcat -d > "launch-${flavor}.log" 2>/dev/null || true
     echo "::error::${pkg} never showed a live process within ${GRACE_SECS}s of launch (crashed at launch?)"; exit 1; }
 
-  # Keep watching: a crash-at-launch can also strike a few seconds
-  # into the first activity (native init, bootstrap kick-off).
-  sleep "${WATCH_SECS}"
+  # Keep watching the WHOLE first boot: a crash can strike minutes
+  # into startup -- native init, the bootstrap kick-off, or the
+  # bundled Elisp config loading inside Emacs.  Poll the process
+  # every 10s; any death inside the window fails the gate.
+  deadline=$(( $(date +%s) + WATCH_SECS ))
+  while [ "$(date +%s)" -lt "${deadline}" ]; do
+    sleep 10
+    pid2="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
+    [ -n "${pid2}" ] \
+      || { adb logcat -d > "launch-${flavor}.log" 2>/dev/null || true
+           echo "::error::${pkg} process died during the ${WATCH_SECS}s first-boot watch (started as pid ${pid}); see the launch logcat artifact"
+           exit 1; }
+  done
   pid2="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
   adb logcat -d > "launch-${flavor}.log" 2>/dev/null || true
-  [ -n "${pid2}" ] || { echo "::error::${pkg} process died within ${WATCH_SECS}s of the first frame (pid was ${pid}); see the launch logcat artifact"; exit 1; }
+  [ -n "${pid2}" ] || { echo "::error::${pkg} process died at the end of the first-boot watch (pid was ${pid}); see the launch logcat artifact"; exit 1; }
 
   # Java + native crash markers, this package only.  The fatal-signal
   # scan matches the process NAME, not the pid (pid reuse under
@@ -121,7 +135,7 @@ for apk in ${found}; do
   # cold start, and the next APK's first-launch bootstrap runs.
   adb shell am force-stop "${pkg}" || true
   adb uninstall "${pkg}" || true
-  echo "LAUNCH OK: ${apk} (pid ${pid} alive ${WATCH_SECS}s after first frame)"
+  echo "LAUNCH OK: ${apk} (pid ${pid} alive through the full ${WATCH_SECS}s first boot)"
 done
 
 echo "install-smoke: every produced APK installed AND launched; all processes survived"

@@ -52,7 +52,7 @@ jobs:
       GNU_API: ${{ matrix.gnu_api }}
       EMACS_FEATURES: ${{ inputs.emacs_features || 'autofill' }}
       EMACSHELL_REF: ${{ inputs.emacshell_ref }}
-      KHALIDMACS_VERSION: '0.1.1'
+      KHALIDMACS_VERSION: '0.1.2'
     steps:
       - uses: actions/checkout@v4
 
@@ -146,6 +146,21 @@ jobs:
             curl -fSL https://ftp.gnu.org/gnu/emacs/emacs-release-key.asc | gpg --import
           fi
           gpg --verify "${apk}.sig" "${apk}"
+
+      - name: Stage the distro Alpine rootfs (distro flavor)
+        # Emacshell's own build.yml runs this for the distro flavor;
+        # WITHOUT it the distro APK ships no assets/emacshell/
+        # alpine-rootfs.tar.gz, DistroRootfsStager logs
+        # "FileNotFoundException" on first boot, and proot-distro has
+        # no distro to run (found in run 46302093845's launch logcat).
+        # The script downloads the sha256-pinned Alpine minirootfs
+        # from the public mirror into the tree; Gradle re-verifies the
+        # pin when installing it as an APK asset.
+        if: matrix.flavor == 'distro'
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          scripts/prepare-distro-rootfs.sh
 
       - name: Unpack the GNU APK (sha256-pinned)
         run: |

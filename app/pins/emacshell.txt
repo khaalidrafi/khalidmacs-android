@@ -7,6 +7,12 @@
 # carries the pass-store autofill rewrite, the feature bridge, the
 # -Papp.appIdBase property this workflow passes, and the release-APK
 # install gate -- check.sh 59/59 + ERT 6/6).
+#
+# 8598ee6: field crash reports -- the app writes uncaught-crash
+# reports to the app-scoped external files dir, readable with any
+# file manager even when the app cannot start (khalidmacs 0.1.1
+# crashed at launch on the Owner's device with no diagnosable
+# evidence).
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=904049df60d93fdba804b8f609fd98a7fbf1d18e
+commit=8598ee6

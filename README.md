@@ -95,9 +95,29 @@ SIGNED — with the repo release keystore when the
 `EMACSHELL_KEYSTORE_B64` / `EMACSHELL_KEYSTORE_PASSWORD` secrets are
 set (they are; 2026-11-30), else with an ephemeral CI key that
 installs but cannot upgrade a release-key install — and the
-`install-smoke` job boots an emulator and INSTALLS every APK before
-any release is cut (Owner order 2026-11-30, after the v0.1.0
-"App not installed as package appears to be invalid" report).
+`install-smoke` job boots an emulator, INSTALLS **and LAUNCHES**
+every APK (through the whole first boot: bootstrap extraction,
+native Emacs start, the bundled config fleet) before any release is
+cut (Owner orders 2026-11-30: "Please cover APK installation in your
+tests", then "Khalidmacs crashes at launch. Bruh, please test well!",
+after the v0.1.0 "App not installed as package appears to be invalid"
+report and the v0.1.1 device crash).
+
+### If Khalidmacs crashes on a device
+
+Since Emacshell 8598ee6 (khalidmacs 0.1.2) the app writes every
+uncaught Java crash to a place any file manager can read, no
+permission and no running app needed:
+
+```
+/sdcard/Android/data/tech.khalidrafi.khalidmacs.termux/files/crash/crash-<timestamp>.log
+/sdcard/Android/data/tech.khalidrafi.khalidmacs.distro/files/crash/crash-<timestamp>.log
+```
+
+Open it with a file manager (MIUI's own works), copy the stacktrace
+out, and send it over — that report IS the crash diagnosis.
+(Native crashes — SIGSEGV inside libemacs.so — bypass Java handlers
+entirely; those need `adb logcat` while reproducing.)
 
 Bumping the base: update `commit=` in `app/pins/emacshell.txt`
 deliberately (the overlay verifies itself against the tree and fails
