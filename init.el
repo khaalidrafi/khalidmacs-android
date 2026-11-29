@@ -1,5 +1,17 @@
-(add-to-list 'load-path "~/emacs-android")
+;;; init.el --- khalidmacs-android: khalidmacs on Android -*- lexical-binding: t; -*-
+;;
+;; khalidmacs — Khalid's Macros (Emacs = Editor Macros).
+;; This is the Android layer, shared by the org.gnu.emacs app and
+;; Termux; the full khalidmacs config loads it on Android via
+;; personal/khalid.el.  It also stands alone in Termux Emacs.
+
+(add-to-list 'load-path (expand-file-name "~/emacs-android"))
 (load "khalid-common")
+
+;; The khaalidrafi Android package fleet (org-activity goals,
+;; telega-org, elwidget, ...): registers package-vc pins and wires
+;; the ReadEra -> TODO DONE loop.
+(load "khalidmacs-pkgs" t)
 ;; (load "khalid-shared")
 
 

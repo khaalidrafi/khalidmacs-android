@@ -1,0 +1,15 @@
+#+title: AI-REVIEW.org — owner review notes for khalidmacs-android
+
+* For the next review pass
+
+** TODO review: khalidmacs branding + fleet wiring (2026-11-29)
+- Repo renamed emacs-android -> khalidmacs-android; the on-disk
+  clone path on the phone stays ~/emacs-android (init.el and
+  khalidmacs personal/khalid.el reference that path).
+- khalidmacs-pkgs.el is NEW: the Android package fleet via
+  package-vc-selected-packages (same mechanism as custom-android.el)
+  + the org-activity goals wiring (goals mode on, Usage Access
+  journal source required, elwidget widget registration).
+- init.el now (load "khalidmacs-pkgs" t) after khalid-common: no-op
+  until packages are installed (with-eval-after-load only).
+- load-path entry expanded (was literal "~/emacs-android").

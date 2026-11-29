@@ -5,3 +5,7 @@
 !early-init.el
 !khalid-common.el
 !khalid-shared.el
+!README.md
+!AGENTS.md
+!AI-REVIEW.org
+!khalidmacs-pkgs.el
