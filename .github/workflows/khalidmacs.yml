@@ -52,6 +52,7 @@ jobs:
       GNU_API: ${{ matrix.gnu_api }}
       EMACS_FEATURES: ${{ inputs.emacs_features || 'autofill' }}
       EMACSHELL_REF: ${{ inputs.emacshell_ref }}
+      KHALIDMACS_VERSION: '0.1.0'
     steps:
       - uses: actions/checkout@v4
 
@@ -160,9 +161,14 @@ jobs:
           cap="$(printf '%s' "${FLAVOR}" | sed 's/^./\U&/')"
           FEAT_ARGS=""
           [ -z "${EMACS_FEATURES}" ] || FEAT_ARGS="-Pemacs.features=${EMACS_FEATURES}"
+          # Branding (Emacshell builder properties, Owner order
+          # 2026-11-29): the artifact file name is khalidmacs-*.apk and
+          # the app reports Khalidmacs' own version line.
           # shellcheck disable=SC2086
           ./gradlew --no-daemon --stacktrace \
-            "-PgnuApkApi=${GNU_API}" ${FEAT_ARGS} "assemble${cap}Release"
+            "-PgnuApkApi=${GNU_API}" ${FEAT_ARGS} \
+            "-Papp.apkBase=khalidmacs" "-Papp.versionName=${KHALIDMACS_VERSION}" \
+            "assemble${cap}Release"
 
       - name: Sign the APK (or upload unsigned, with a warning)
         env:
