@@ -32,9 +32,16 @@ echo "${found}" | while IFS= read -r apk; do
     *distro*) pkg=tech.khalidrafi.khalidmacs.distro ;;
     *) echo "::error::unrecognized artifact ${apk}"; exit 1 ;;
   esac
-  # label check on the host (dumpsys prints no labels)
-  "${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump badging "${apk}" \
-    | grep -q "application-label: 'Khalidmacs"
+  # label + package checks on the host (dumpsys prints no labels;
+  # aapt2's badging output spacing is not stable across versions, so
+  # match loosely and show the badging head when it fails)
+  badging="$("${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump badging "${apk}")"
+  printf '%s\n' "${badging}" | grep -q "^package: name='${pkg}'" \
+    || { printf '%s\n' "${badging}" | head -3 \
+         | sed 's/^/badging: /'; echo "::error::badging package is not ${pkg}"; exit 1; }
+  printf '%s\n' "${badging}" | grep -q 'application-label.*Khalidmacs' \
+    || { printf '%s\n' "${badging}" | grep application-label \
+         | sed 's/^/badging: /'; echo "::error::the application label is not Khalidmacs-branded"; exit 1; }
   adb uninstall "${pkg}" >/dev/null 2>&1 || true
   adb install "${apk}"
   adb shell pm list packages | grep -q "${pkg}\$"
