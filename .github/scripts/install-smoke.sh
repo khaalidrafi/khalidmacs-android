@@ -15,10 +15,11 @@
 # bash (not POSIX sh) on purpose: the arithmetic and the loop are
 # clearer than dash gymnastics.
 #
-# Every APK produced by the build matrix is INSTALLED on the emulator
-# and asserted three ways: the package appears, the app label carries
-# the Khalidmacs brand, and the manifest carries the autofill service
-# (when the build ran with the autofill flag).
+# Every APK produced by the build matrix is asserted three ways: the
+# app label carries the Khalidmacs brand (aapt2 badging, on the host --
+# dumpsys does not print labels), the package installs and appears on
+# the emulator, and the manifest carries the autofill service (when
+# the build ran with the autofill flag).
 set -eux
 
 # The artifacts preserve the build output paths (flavor/release/...),
@@ -31,10 +32,12 @@ echo "${found}" | while IFS= read -r apk; do
     *distro*) pkg=tech.khalidrafi.khalidmacs.distro ;;
     *) echo "::error::unrecognized artifact ${apk}"; exit 1 ;;
   esac
+  # label check on the host (dumpsys prints no labels)
+  "${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump badging "${apk}" \
+    | grep -q "application-label: 'Khalidmacs"
   adb uninstall "${pkg}" >/dev/null 2>&1 || true
   adb install "${apk}"
   adb shell pm list packages | grep -q "${pkg}\$"
-  adb shell dumpsys package "${pkg}" | grep -q "Khalidmacs"
   if adb shell dumpsys package "${pkg}" | grep -q 'AutofillService'; then
     echo "autofill service present in ${apk}"
   else
