@@ -1,0 +1,9 @@
+# The Emacshell base the Khalidmacs app is built from.
+#
+# khaalidrafi/emacshell @ ai/main (public repo; app/apply.sh clones it).
+# Bump DELIBERATELY: the overlay in app/apply.sh is verified against
+# this tree (build-verified: emacshell CI run 46270907402 built this
+# commit green with the autofill feature flag).
+repo=https://github.com/khaalidrafi/emacshell
+branch=ai/main
+commit=b81a6d5dad9d808c7a2ecc192061c3c5858d2579

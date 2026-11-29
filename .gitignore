@@ -9,3 +9,7 @@
 !AGENTS.md
 !AI-REVIEW.org
 !khalidmacs-pkgs.el
+!app/
+!app/**
+!.github/
+!.github/**

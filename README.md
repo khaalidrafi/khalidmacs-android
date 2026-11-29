@@ -50,3 +50,43 @@ that activity (`:LOGBOOK:` CLOCK lines naming the apps) and marked
 DONE; the repeating date re-files itself for tomorrow.  See
 [org-activity](https://github.com/khaalidrafi/org-activity), module
 `org-activity-goals.el`.
+
+## The Khalidmacs app (this repo builds the APK)
+
+khalidmacs-android is also **configuration for
+[Emacshell](https://github.com/khaalidrafi/emacshell)** and the builder
+of the Android app **Khalidmacs** (Owner order 2026-11-29): the
+[CI workflow](.github/workflows/khalidmacs.yml) takes the pinned
+Emacshell tree (`app/pins/emacshell.txt`), applies the
+[Khalidmacs overlay](app/apply.sh), and assembles the personalized app
+with GitHub CI:
+
+* **Branding** — the termux flavor's app label is exactly
+  **Khalidmacs** (the personal app); the distro flavor keeps
+  "Khalidmacs (Distro)" so the two stay distinguishable side by side.
+* **`.emacs.d` bundle** — this repo's config files (barebones.el,
+  khalid-common.el, khalidmacs-pkgs.el, khalid-shared.el +
+  [app/khalidmacs.el](app/khalidmacs.el)) ship inside the APK as the
+  `khalidmacs` site-lisp package (installed to
+  `~/.emacs.d/site-lisp/khalidmacs/`, on `EMACSLOADPATH`), and
+  Emacshell's site-start loads it for every interactive session — so
+  the config reaches even installs whose first-boot `init.el`
+  predates it.
+* **Feature flags** — built with Emacshell's build-flag system
+  (`-Pemacs.features=autofill` by default; the workflow's
+  `emacs_features` input).
+* **Supply chain** — the custom-prefix bootstraps are downloaded from
+  the public `emacshell-packages-*` releases and are
+  sha256-verified by Emacshell's own gradle pin check; the GNU Emacs
+  APK is GPG-verified exactly as in Emacshell's CI.
+
+Build it: **Actions → khalidmacs → Run workflow** (defaults build the
+pinned Emacshell with the autofill flag; `emacshell_ref` overrides the
+pin for an experiment).  Artifacts land per flavor + Android level
+(`khalidmacs-{termux,distro}-android{10+,7-}-apk`); they are unsigned
+unless the `EMACSHELL_KEYSTORE_B64` / `EMACSHELL_KEYSTORE_PASSWORD`
+secrets are set on this repo.
+
+Bumping the base: update `commit=` in `app/pins/emacshell.txt`
+deliberately (the overlay verifies itself against the tree and fails
+loudly on drift), then re-run the workflow.

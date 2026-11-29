@@ -1,0 +1,193 @@
+# khalidmacs -- build the Khalidmacs Android app from Emacshell.
+#
+# khalidmacs-android is configuration for Emacshell AND the builder of
+# the app Khalidmacs (Owner order 2026-11-29): this workflow checks out
+# the pinned Emacshell tree (app/pins/emacshell.txt), applies the
+# Khalidmacs overlay (app/apply.sh: branding + the .emacs.d bundle),
+# downloads the pinned custom-prefix bootstraps from the public
+# emacshell-packages releases (sha256-matched to Emacshell's own pins
+# -- no token needed), and assembles the APKs with Emacshell's build
+# system, including any feature flags (default: autofill).
+#
+# Artifacts are UNSIGNED unless the EMACSHELL_KEYSTORE_B64 /
+# EMACSHELL_KEYSTORE_PASSWORD secrets are configured on this repo
+# (same convention as Emacshell's own build; re-sign locally with
+# apksigner if they are not).
+name: khalidmacs
+
+on:
+  workflow_dispatch:
+    inputs:
+      emacshell_ref:
+        description: 'Emacshell commit to build from (default: the pin in app/pins/emacshell.txt)'
+        required: false
+        default: ''
+      emacs_features:
+        description: 'Emacshell feature flags (-Pemacs.features=...), e.g. autofill'
+        required: false
+        default: 'autofill'
+  push:
+    branches: [ai/khalidmacs, main]
+    paths: [app/**, .github/workflows/khalidmacs.yml]
+
+permissions:
+  contents: read
+
+env:
+  GNU_MIRROR: https://mirrors.kernel.org/gnu/emacs/android
+  MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+
+jobs:
+  build:
+    name: khalidmacs (${{ matrix.flavor }}, android${{ matrix.gnu_api == 29 && '10+' || '7-' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [termux, distro]
+        gnu_api: [29, 21]
+    env:
+      FLAVOR: ${{ matrix.flavor }}
+      GNU_API: ${{ matrix.gnu_api }}
+      EMACS_FEATURES: ${{ inputs.emacs_features || 'autofill' }}
+      EMACSHELL_REF: ${{ inputs.emacshell_ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Same gap-only SDK setup as Emacshell's build.yml (the hosted
+      # runners ship a preinstalled SDK; setup-android@v3 is broken on
+      # ubuntu-24.04).
+      - name: Install SDK components (preinstalled SDK, gaps only)
+        run: |
+          set -euxo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME}"
+          install=""
+          [ -d "${ANDROID_HOME}/platforms/android-36" ] \
+            || install="${install} platforms;android-36"
+          [ -d "${ANDROID_HOME}/build-tools/35.0.0" ] \
+            || install="${install} build-tools;35.0.0"
+          [ -d "${ANDROID_HOME}/ndk/27.0.12077973" ] \
+            || install="${install} ndk;27.0.12077973"
+          [ -d "${ANDROID_HOME}/platform-tools" ] \
+            || install="${install} platform-tools"
+          if [ -z "${install}" ]; then
+            echo "all pinned SDK components are preinstalled; sdkmanager not needed"
+            exit 0
+          fi
+          echo "missing:${install}"
+          sdkm="$(ls -1 "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1 || true)"
+          if [ -z "${sdkm}" ]; then
+            echo "::error::components missing (${install}) but no sdkmanager under ${ANDROID_HOME}/cmdline-tools"
+            exit 1
+          fi
+          yes | "${sdkm}" --licenses > /dev/null || true
+          # shellcheck disable=SC2086
+          "${sdkm}" --install ${install}
+
+      - name: Check out Emacshell at the pin
+        run: |
+          set -euxo pipefail
+          pin_commit="$(sed -n 's/^commit=//p' app/pins/emacshell.txt)"
+          ref="${EMACSHELL_REF:-${pin_commit}}"
+          [ -n "${ref}" ] || { echo "::error::no ref and no pin" >&2; exit 1; }
+          git init emacshell
+          git -C emacshell remote add origin "$(sed -n 's/^repo=//p' app/pins/emacshell.txt)"
+          # The ref may be a short sha (dispatch input); resolve via ls-remote.
+          git -C emacshell fetch --depth 1 origin "${ref}"
+          git -C emacshell checkout FETCH_HEAD
+          echo "Emacshell at: $(git -C emacshell rev-parse HEAD)"
+
+      - name: Apply the Khalidmacs overlay (branding + .emacs.d)
+        run: bash app/apply.sh emacshell
+
+      - name: Download the pinned custom-prefix bootstrap
+        run: |
+          set -euxo pipefail
+          case "${FLAVOR}" in
+            termux) tag="emacshell-packages-v1" ;;
+            distro) tag="emacshell-packages-distro-v1" ;;
+          esac
+          mkdir -p "emacshell/bootstrap/${FLAVOR}"
+          curl -fSL --retry 3 --retry-all-errors --retry-delay 5 \
+            -o "emacshell/bootstrap/${FLAVOR}/bootstrap-aarch64.zip" \
+            "https://github.com/khaalidrafi/emacshell/releases/download/${tag}/bootstrap-aarch64.zip"
+          # The release carries Emacshell's own sha256 sidecar; the
+          # gradle install-bootstrap task independently verifies the
+          # zip against pins/bootstrap-${FLAVOR}.sha256 in the checked
+          # out Emacshell tree.
+          sha256sum "emacshell/bootstrap/${FLAVOR}/bootstrap-aarch64.zip"
+
+      - name: Verify the GNU Emacs APK signature (supply chain)
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          mkdir -p build/downloads
+          apk="build/downloads/emacs-31.1-${GNU_API}-arm64-v8a.apk"
+          for mirror in "${GNU_MIRROR}" \
+                        https://ftp.gnu.org/gnu/emacs/android; do
+            if curl -fSL --retry 3 --retry-all-errors --retry-delay 5 \
+                 -o "${apk}" "${mirror}/emacs-31.1-${GNU_API}-arm64-v8a.apk"; then break; fi
+          done
+          for mirror in "${GNU_MIRROR}" \
+                        https://ftp.gnu.org/gnu/emacs/android; do
+            if curl -fSL --retry 3 --retry-all-errors --retry-delay 5 \
+                 -o "${apk}.sig" "${mirror}/emacs-31.1-${GNU_API}-arm64-v8a.apk.sig"; then break; fi
+          done
+          if ! gpg --import keys/emacs-release-key.asc; then
+            echo "::warning::committed key failed to import; fetching from ftp.gnu.org"
+            curl -fSL https://ftp.gnu.org/gnu/emacs/emacs-release-key.asc | gpg --import
+          fi
+          gpg --verify "${apk}.sig" "${apk}"
+
+      - name: Unpack the GNU APK (sha256-pinned)
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          scripts/extract-gnu-apk.sh "${GNU_API}" arm64-v8a
+
+      - name: Assemble the Khalidmacs APK
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          chmod +x gradlew
+          cap="$(printf '%s' "${FLAVOR}" | sed 's/^./\U&/')"
+          FEAT_ARGS=""
+          [ -z "${EMACS_FEATURES}" ] || FEAT_ARGS="-Pemacs.features=${EMACS_FEATURES}"
+          # shellcheck disable=SC2086
+          ./gradlew --no-daemon --stacktrace \
+            "-PgnuApkApi=${GNU_API}" ${FEAT_ARGS} "assemble${cap}Release"
+
+      - name: Sign the APK (or upload unsigned, with a warning)
+        env:
+          EMACSHELL_KEYSTORE_B64: ${{ secrets.EMACSHELL_KEYSTORE_B64 }}
+          EMACSHELL_KEYSTORE_PASSWORD: ${{ secrets.EMACSHELL_KEYSTORE_PASSWORD }}
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          apk="$(ls app/build/outputs/apk/*/*/*.apk | head -n1)"
+          if [ -z "${EMACSHELL_KEYSTORE_B64}" ]; then
+            echo "::warning::EMACSHELL_KEYSTORE_B64 is not configured on khalidmacs-android; the artifact is UNSIGNED. Re-sign it locally with apksigner before installing (Emacshell SECURITY.md)."
+            exit 0
+          fi
+          printf '%s' "${EMACSHELL_KEYSTORE_B64}" | base64 --decode > /tmp/khalidmacs.jks
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" sign \
+            --ks /tmp/khalidmacs.jks \
+            --ks-pass "pass:${EMACSHELL_KEYSTORE_PASSWORD}" \
+            "${apk}"
+          rm -f /tmp/khalidmacs.jks
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --print-certs "${apk}"
+
+      - name: Upload Khalidmacs APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: khalidmacs-${{ matrix.flavor }}-android${{ matrix.gnu_api == 29 && '10+' || '7-' }}-apk
+          path: emacshell/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
