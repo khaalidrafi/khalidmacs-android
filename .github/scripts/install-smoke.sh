@@ -21,10 +21,11 @@
 # (when the build ran with the autofill flag).
 set -eux
 
-count=0
-for apk in apks/*.apk; do
-  [ -e "${apk}" ] || continue
-  count=$((count+1))
+# The artifacts preserve the build output paths (flavor/release/...),
+# so the APKs land in nested directories under apks/ -- find, not glob.
+found="$(find apks -name '*.apk' -type f | sort)"
+[ -n "${found}" ] || { echo "::error::no APK artifacts to test"; exit 1; }
+echo "${found}" | while IFS= read -r apk; do
   case "${apk}" in
     *termux*) pkg=tech.khalidrafi.khalidmacs.termux ;;
     *distro*) pkg=tech.khalidrafi.khalidmacs.distro ;;
@@ -43,5 +44,4 @@ for apk in apks/*.apk; do
   echo "INSTALL OK: ${apk}"
 done
 
-[ "${count}" -ge 1 ] || { echo "::error::no APK artifacts to test"; exit 1; }
-echo "install-smoke: ${count} APK(s) installed and asserted on the emulator"
+echo "install-smoke: every produced APK installed and asserted on the emulator"
