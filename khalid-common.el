@@ -1,4 +1,11 @@
-(load "~/emacs-android/barebones.el")
+;; barebones.el sits NEXT TO this file, wherever it is installed:
+;; ~/emacs-android standalone, or the app's site-lisp package dir
+;; (the Khalidmacs APK installs this file into
+;; ~/.emacs.d/site-lisp/khalidmacs/ on EMACSLOADPATH -- an absolute
+;; ~/emacs-android path would only work standalone).
+(load (expand-file-name
+       "barebones.el"
+       (file-name-directory (or load-file-name buffer-file-name))))
 
 (tool-bar-mode)
 
@@ -47,7 +54,21 @@ Example: (env-path \"PREFIX\" \"/bin/bash\") → \"/data/.../usr/bin/bash\""
   (add-to-list 'Info-directory-list (expand-file-name "~/info"))
   )
 
-(setenv "EDITOR" "/data/data/org.gnu.emacs/lib/libemacsclient.so -c")
+;; EDITOR: the emacsclient of THIS Emacs installation -- never a
+;; hard-coded org.gnu.emacs path (any app id must work, the Khalidmacs
+;; APK included).  The Android ports ship emacsclient as
+;; <package>/lib/libemacsclient.so and set HOME=<package>/files, so
+;; ../lib/libemacsclient.so is the client; Termux Emacs has
+;; $PREFIX/bin/emacsclient on exec-path.
+(let ((editor
+       (cond ((and (featurep 'android) (getenv "HOME")
+                   (file-exists-p
+                    (expand-file-name "../lib/libemacsclient.so" (getenv "HOME"))))
+              (concat (expand-file-name "../lib/libemacsclient.so"
+                                        (getenv "HOME"))
+                      " -c"))
+             ((executable-find "emacsclient") "emacsclient -c"))))
+  (when editor (setenv "EDITOR" editor)))
 
 (use-package telega
   :defer t

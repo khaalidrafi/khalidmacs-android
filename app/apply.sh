@@ -62,14 +62,15 @@ for f in barebones.el khalid-common.el khalidmacs-pkgs.el khalid-shared.el; do
     cp "${HERE}/${f}" "${site_lisp}/${f}"
 done
 
-# khalid-common loads barebones by an absolute Termux path
-# ("~/emacs-android/barebones.el"); inside the APK the files are all
-# in this site-lisp package, so load by name on the (already-correct)
-# EMACSLOADPATH.
-sed -i 's|(load "~/emacs-android/barebones.el")|(load "barebones" nil t)|' \
-    "${site_lisp}/khalid-common.el"
-grep -q '(load "barebones" nil t)' "${site_lisp}/khalid-common.el" || {
-    echo "error: khalid-common.el no longer loads barebones the expected way (drift)" >&2; exit 1; }
+# khalid-common.el loads barebones.el RELATIVE TO ITS OWN DIRECTORY
+# (install-location-agnostic: works standalone at ~/emacs-android and
+# inside the site-lisp package alike), so no build-time rewrite is
+# needed anymore -- the file is copied verbatim.  The load must stay
+# dir-relative; a loud check below catches a regression to an
+# absolute path.
+grep -q 'file-name-directory (or load-file-name buffer-file-name)' \
+    "${site_lisp}/khalid-common.el" || {
+    echo "error: khalid-common.el no longer loads barebones dir-relatively (drift)" >&2; exit 1; }
 
 # The package entry point: defines the prefix helpers and loads the
 # fleet (guarded, batch-safe).
