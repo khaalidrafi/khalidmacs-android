@@ -8,17 +8,25 @@
 # -Papp.appIdBase property this workflow passes, and the release-APK
 # install gate -- check.sh 59/59 + ERT 6/6).
 #
-# 0.1.3 base: the per-appIdBase bootstrap pin (ffde0ed+): every
-# binary in the bootstrap carries the applicationId baked in (ELF
-# DT_RUNPATH /data/data/<applicationId>/files/usr/lib, absolute
-# symlinks) -- the khalidmacs v0.1.x releases reused the
-# emacshell-prefixed zip and the whole prefix was dead on device
-# (the launch crash, 2026-11-30).  The pin base now carries the
-# khalidmacs-prefixed pin files (pins/bootstrap-khalidmacs-*
-# .sha256), the prefix-integrity gate (scripts/
-# check-bootstrap-prefix.py, wired into this workflow before
-# assemble), ONE storage root per app (the duplicated-storage fix)
-# and the internal crash-report copy under HOME/crash.
+# 0.1.3 base: the per-appIdBase bootstrap pin (ffde0ed+) plus the
+# per-base repo ownership (981a9b8, Owner order 2026-11-30: "Nothing
+# about khalidmacs belongs to Emacshell"): every binary in the
+# bootstrap carries the applicationId baked in (ELF DT_RUNPATH
+# /data/data/<applicationId>/files/usr/lib, absolute symlinks) -- the
+# khalidmacs v0.1.x releases reused the emacshell-prefixed zip and
+# the whole prefix was dead on device (the launch crash, 2026-11-30).
+# The base now derives the apt repo PER appIdBase
+# (TermuxInstaller.getEmacshellRepoBase/getEmacshellRepoTag,
+# build-bootstrap.sh patch 7): the bootstrap this repo's own CI
+# builds is BORN pointing at khaalidrafi/khalidmacs-android's
+# khalidmacs-packages[-distro]-v1 tags -- never at emacshell's
+# releases.  The per-appIdBase sha256 pins (pins/
+# bootstrap-khalidmacs-<flavor>.sha256) are written by THIS repo's CI
+# from its own gated build (emacshell only carries the generic
+# mechanism); the base also carries the prefix-integrity gate
+# (scripts/check-bootstrap-prefix.py), ONE storage root per app (the
+# duplicated-storage fix) and the internal crash-report copy under
+# HOME/crash.
 # 8598ee6: field crash reports -- the app writes uncaught-crash
 # reports to the app-scoped external files dir, readable with any
 # file manager even when the app cannot start (khalidmacs 0.1.1
@@ -30,4 +38,4 @@
 # 0.1.2 launch logs).
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=fdb6e1c70eaaf3408eafdeec923cca6343642752
+commit=981a9b851e92e7dc9c7aa1825c3e0a278ab85b28

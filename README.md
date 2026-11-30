@@ -82,10 +82,16 @@ with GitHub CI:
 * **Own identity** — `-Papp.appIdBase=khalidmacs`:
   `tech.khalidrafi.khalidmacs.{termux,distro}`, so the personal app
   installs SIDE BY SIDE with the Emacshell apps.
-* **Supply chain** — the custom-prefix bootstraps are downloaded from
-  the public `emacshell-packages-*` releases and are
-  sha256-verified by Emacshell's own gradle pin check; the GNU Emacs
-  APK is GPG-verified exactly as in Emacshell's CI.
+* **Supply chain** — the custom-prefix bootstraps are BUILT by this
+  repo's own CI (the `bootstrap` job runs Emacshell's
+  `scripts/build-bootstrap.sh --app-id tech.khalidrafi.khalidmacs.*`
+  on the pinned tree; nothing khalidmacs is built by or fetched from
+  Emacshell, Owner order 2026-11-30), pass the ELF prefix-integrity
+  gate and are sha256-pinned into Emacshell's gradle check; the GNU
+  Emacs APK is GPG-verified exactly as in Emacshell's CI.  The same
+  build publishes this repo's OWN apt repository
+  (`khalidmacs-packages[-distro]-v1` on these releases) — the app's
+  sources.list points here, never at Emacshell.
 
 Build it: **Actions → khalidmacs → Run workflow** (defaults build the
 pinned Emacshell with the autofill flag; `emacshell_ref` overrides the
