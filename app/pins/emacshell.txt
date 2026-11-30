@@ -8,6 +8,17 @@
 # -Papp.appIdBase property this workflow passes, and the release-APK
 # install gate -- check.sh 59/59 + ERT 6/6).
 #
+# 0.1.3 base: the per-appIdBase bootstrap pin (ffde0ed+): every
+# binary in the bootstrap carries the applicationId baked in (ELF
+# DT_RUNPATH /data/data/<applicationId>/files/usr/lib, absolute
+# symlinks) -- the khalidmacs v0.1.x releases reused the
+# emacshell-prefixed zip and the whole prefix was dead on device
+# (the launch crash, 2026-11-30).  The pin base now carries the
+# khalidmacs-prefixed pin files (pins/bootstrap-khalidmacs-*
+# .sha256), the prefix-integrity gate (scripts/
+# check-bootstrap-prefix.py, wired into this workflow before
+# assemble), ONE storage root per app (the duplicated-storage fix)
+# and the internal crash-report copy under HOME/crash.
 # 8598ee6: field crash reports -- the app writes uncaught-crash
 # reports to the app-scoped external files dir, readable with any
 # file manager even when the app cannot start (khalidmacs 0.1.1

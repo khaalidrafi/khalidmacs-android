@@ -52,7 +52,7 @@ jobs:
       GNU_API: ${{ matrix.gnu_api }}
       EMACS_FEATURES: ${{ inputs.emacs_features || 'autofill' }}
       EMACSHELL_REF: ${{ inputs.emacshell_ref }}
-      KHALIDMACS_VERSION: '0.1.2'
+      KHALIDMACS_VERSION: '0.1.3'
     steps:
       - uses: actions/checkout@v4
 
@@ -108,22 +108,47 @@ jobs:
       - name: Apply the Khalidmacs overlay (branding + .emacs.d)
         run: bash app/apply.sh emacshell
 
-      - name: Download the pinned custom-prefix bootstrap
+      - name: Download the khalidmacs-prefixed bootstrap
+        # THE PREFIX FOLLOWS THE APPLICATIONID (Owner report 2026-11-30:
+        # "Khalidmacs crashes at launch ... when it installs bootstrap
+        # packages"): every binary in the bootstrap carries
+        # /data/data/<applicationId>/files/usr baked into itself (ELF
+        # DT_RUNPATH, absolute symlinks), so the khalidmacs app
+        # (tech.khalidrafi.khalidmacs.*) must embed a KHALIDMACS-prefixed
+        # bootstrap -- never the emacshell-base one the v0.1.x releases
+        # reused (that zip's binaries linked against Emacshell's data
+        # dir and were dead on device).  The khalidmacs-prefixed
+        # bootstraps are built by Emacshell's packages workflow for
+        # app_id_bases=khalidmacs and published under the per-base tags
+        # (the exact scheme TermuxInstaller.getEmacshellRepoTag derives
+        # on device).
         run: |
           set -euxo pipefail
           case "${FLAVOR}" in
-            termux) tag="emacshell-packages-v1" ;;
-            distro) tag="emacshell-packages-distro-v1" ;;
+            termux) tag="emacshell-packages-khalidmacs-v1" ;;
+            distro) tag="emacshell-packages-khalidmacs-distro-v1" ;;
           esac
           mkdir -p "emacshell/bootstrap/${FLAVOR}"
           curl -fSL --retry 3 --retry-all-errors --retry-delay 5 \
             -o "emacshell/bootstrap/${FLAVOR}/bootstrap-aarch64.zip" \
             "https://github.com/khaalidrafi/emacshell/releases/download/${tag}/bootstrap-aarch64.zip"
-          # The release carries Emacshell's own sha256 sidecar; the
-          # gradle install-bootstrap task independently verifies the
-          # zip against pins/bootstrap-${FLAVOR}.sha256 in the checked
-          # out Emacshell tree.
-          sha256sum "emacshell/bootstrap/${FLAVOR}/bootstrap-aarch64.zip"
+          # The release carries the build's own sha256 sidecar; the
+          # gradle install-bootstrap task independently verifies the zip
+          # against pins/bootstrap-khalidmacs-${FLAVOR}.sha256 in the
+          # checked out Emacshell tree (the pin is PER appIdBase).
+          curl -fSL --retry 3 --retry-all-errors --retry-delay 5 \
+            -o /tmp/bootstrap-aarch64.zip.sha256 \
+            "https://github.com/khaalidrafi/emacshell/releases/download/${tag}/bootstrap-aarch64.zip.sha256"
+          ( cd "emacshell/bootstrap/${FLAVOR}" \
+            && sha256sum -c /tmp/bootstrap-aarch64.zip.sha256 )
+          # Prefix-integrity gate BEFORE anything is assembled: the
+          # sha256 pin proves the zip is the expected one, never that it
+          # was BUILT for khalidmacs.  This is the check whose absence
+          # let v0.1.x ship a dead prefix (676 violations found on the
+          # v0.1.2 zip when the gate was written).
+          python3 emacshell/scripts/check-bootstrap-prefix.py \
+            "emacshell/bootstrap/${FLAVOR}/bootstrap-aarch64.zip" \
+            "tech.khalidrafi.khalidmacs.${FLAVOR}"
 
       - name: Verify the GNU Emacs APK signature (supply chain)
         run: |

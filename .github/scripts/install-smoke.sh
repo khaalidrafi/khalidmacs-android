@@ -75,6 +75,17 @@ for apk in ${found}; do
   printf '%s\n' "${badging}" | grep -q 'application-label.*Khalidmacs' \
     || { printf '%s\n' "${badging}" | grep application-label \
          | sed 's/^/badging: /'; echo "::error::the application label is not Khalidmacs-branded"; exit 1; }
+  # ONE STORAGE ROOT PER APP (Owner report 2026-11-30: "the storage
+  # appears twice.  Emacshell and Khalidmacs storage are duplicated"):
+  # the merged app must expose exactly ONE documents provider -- two
+  # exported DOCUMENTS_PROVIDERs show the storage twice in the system
+  # Files app.  Assert it on the built artifact so a manifest regression
+  # can never ship quietly.
+  docs_roots="$("${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump xmltree "${apk}" AndroidManifest.xml \
+    | grep -c 'android.content.action.DOCUMENTS_PROVIDER' || true)"
+  [ "${docs_roots}" -eq 1 ] \
+    || { echo "::error::expected exactly ONE documents provider (one storage root per app), found ${docs_roots} in ${apk}"; exit 1; }
+  echo "storage root check OK: exactly one documents provider in ${apk}"
   adb uninstall "${pkg}" >/dev/null 2>&1 || true
   adb install "${apk}"
   adb shell pm list packages | grep -q "${pkg}\$"
