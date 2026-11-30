@@ -327,15 +327,18 @@ jobs:
           # Branding (Emacshell builder properties, Owner orders
           # 2026-11-29 + 2026-11-30): the artifact file name is
           # khalidmacs-*.apk, the app reports Khalidmacs' own version
-          # line, and the applicationId is its OWN
+          # line, the applicationId is its OWN
           # (tech.khalidrafi.khalidmacs.*) so the personal app installs
           # SIDE BY SIDE with the Emacshell apps instead of fighting
-          # over ids/signatures.
+          # over ids/signatures, and the launcher/recents labels are
+          # "Khalidmacs (Termux)"/"Khalidmacs (Distro)" via labelBase
+          # (emacshell 948fe9b: labels are resValue-from-property, so
+          # NOTHING personalized is patched into the tree for branding).
           # shellcheck disable=SC2086
           ./gradlew --no-daemon --stacktrace \
             "-PgnuApkApi=${GNU_API}" ${FEAT_ARGS} \
             "-Papp.apkBase=khalidmacs" "-Papp.versionName=${KHALIDMACS_VERSION}" \
-            "-Papp.appIdBase=khalidmacs" \
+            "-Papp.appIdBase=khalidmacs" "-Papp.labelBase=Khalidmacs" \
             "assemble${cap}Release"
 
       - name: Sign the APK (or upload unsigned, with a warning)

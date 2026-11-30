@@ -6,9 +6,12 @@
 # pinned Emacshell tree and patches it for the branding and
 # personalization of Khalidmacs:
 #
-#   1. BRANDING: the termux flavor's app label is exactly "Khalidmacs"
-#      (the personal app); the distro flavor keeps "Khalidmacs (Distro)"
-#      so the two stay distinguishable side by side.
+#   1. BRANDING: the app labels come from the -Papp.labelBase Gradle
+#      property, passed by this repo's workflow as
+#      -Papp.labelBase=Khalidmacs ("Khalidmacs (Termux)" /
+#      "Khalidmacs (Distro)" -- distinguishable side by side); the
+#      autofill service label is rebranded here (see below).  No
+#      emacshell file is patched for the app labels.
 #   2. .emacs.d BUNDLE: this repo's config files (barebones.el,
 #      khalid-common.el, khalidmacs-pkgs.el, khalid-shared.el) become
 #      the `khalidmacs' site-lisp package inside the APK (Emacshell's
@@ -33,12 +36,21 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     echo "error: ${ES} does not look like the Emacshell tree" >&2; exit 1; }
 
 # ---------------------------------------------------------------- branding
-termux_strings="${ES}/app/src/termux/res/values/strings.xml"
-sed -i 's|<string name="application_name">Khalidmacs (Termux)</string>|<string name="application_name">Khalidmacs</string>|' "${termux_strings}"
-grep -q '<string name="application_name">Khalidmacs</string>' "${termux_strings}" || {
-    echo "error: branding failed: ${termux_strings} does not carry the Khalidmacs label (Emacshell drift? re-derive the overlay)" >&2; exit 1; }
-grep -q 'Khalidmacs (Distro)' "${ES}/app/src/distro/res/values/strings.xml" || {
-    echo "error: distro label not found (Emacshell drift?)" >&2; exit 1; }
+# The app labels come from the -Papp.labelBase GRADLE PROPERTY now
+# (emacshell 948fe9b: its own flavor strings.xml overrides are gone,
+# per the Owner order that NOTHING personalized lives in emacshell --
+# each flavor injects application_name via resValue from the
+# property).  This workflow passes -Papp.labelBase=Khalidmacs at
+# assemble time, producing the labels "Khalidmacs (Termux)" /
+# "Khalidmacs (Distro)"; no emacshell file is touched for branding.
+# The install-smoke gate asserts the badging label matches
+# 'application-label.*Khalidmacs' -- both flavors satisfy it.
+if grep -q 'name="application_name"' \
+      "${ES}/app/src/main/res/values/strings.xml" 2>/dev/null; then
+    echo "error: branding drift: emacshell's main strings.xml defines application_name again (should be resValue-only from -Papp.labelBase)" >&2; exit 1; fi
+grep -q "resValue 'string', 'application_name', \"\${labelBase} (Termux)\"" \
+    "${ES}/app/build.gradle" || {
+    echo "error: branding drift: app/build.gradle no longer derives the flavor labels from -Papp.labelBase (re-derive the overlay)" >&2; exit 1; }
 
 # ------------------------------------------------------------ .emacs.d bundle
 site_lisp="${ES}/app/src/emacshell/assets/emacshell/khalidmacs"
@@ -114,7 +126,7 @@ grep -q '<string name="autofill_service_label">Khalidmacs Autofill</string>' "${
     echo "error: autofill label rebrand failed (Emacshell drift?)" >&2; exit 1; }
 
 echo "Khalidmacs overlay applied to ${ES}:"
-echo "  label (termux): Khalidmacs; label (distro): Khalidmacs (Distro)"
+echo "  labels (via -Papp.labelBase=Khalidmacs): Khalidmacs (Termux) / Khalidmacs (Distro)"
 echo "  autofill label: Khalidmacs Autofill"
 echo "  site-lisp package: khalidmacs ($(ls -1 "${site_lisp}" | tr '\n' ' '))"
 echo "  site-lisp package: password-store-android (pinned ${psa_commit:0:7})"

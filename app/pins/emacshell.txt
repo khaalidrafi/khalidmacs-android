@@ -36,6 +36,13 @@
 # decompresses ".gz" assets and strips the suffix, so every distro
 # build ever shipped staged no rootfs (FileNotFoundException in the
 # 0.1.2 launch logs).
+# 948fe9b: emacshell carries NOTHING personalized anymore (Owner
+# order 2026-11-30, enforced by its own check.sh by name): the
+# flavor labels moved from strings.xml to the -Papp.labelBase
+# Gradle property (default 'Emacshell'), so THIS repo rebrands via
+# that property ("Khalidmacs (Termux)" / "Khalidmacs (Distro)"),
+# and emulator-smoke.sh is base-agnostic (EMACSHELL_SMOKE_* env)
+# so a downstream lane can reuse the pinned tree's own suite.
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=981a9b851e92e7dc9c7aa1825c3e0a278ab85b28
+commit=948fe9b40fc54b6957310824fe10198246bacbb5
