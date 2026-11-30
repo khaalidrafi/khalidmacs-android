@@ -80,8 +80,11 @@ for apk in ${found}; do
   # the merged app must expose exactly ONE documents provider -- two
   # exported DOCUMENTS_PROVIDERs show the storage twice in the system
   # Files app.  Assert it on the built artifact so a manifest regression
-  # can never ship quietly.
-  docs_roots="$("${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump xmltree "${apk}" AndroidManifest.xml \
+  # can never ship quietly.  (aapt2 is NOT aapt: 'dump xmltree' takes
+  # the manifest as --file, not as a trailing positional -- run
+  # 46374469325 printed the usage text instead, grep counted 0, and the
+  # gate failed every APK before installing anything.)
+  docs_roots="$("${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump xmltree --file AndroidManifest.xml "${apk}" \
     | grep -c 'android.content.action.DOCUMENTS_PROVIDER' || true)"
   [ "${docs_roots}" -eq 1 ] \
     || { echo "::error::expected exactly ONE documents provider (one storage root per app), found ${docs_roots} in ${apk}"; exit 1; }
