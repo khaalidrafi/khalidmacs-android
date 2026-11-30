@@ -48,4 +48,4 @@
 # so a downstream lane can reuse the pinned tree's own suite.
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=7cb1c674e22cb741eb38b0f927a0ba46f9eb1c38
+commit=7cb1c67462d9ff71ac6c06c50886b96edd26b3c3
