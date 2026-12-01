@@ -354,3 +354,23 @@ ai/khalidmacs fast-forwards to the same tip (it stays the release
 lane: pushes matching the paths filter run the FULL train); the
 merged ai/launch-smoke--gf_z.ai branch is deleted.  One history,
 one tip: ai/main for landing, ai/khalidmacs for release runs.
+
+* DONE 0.1.4 first train: blocked at the launch gate (2026-12-01)
+
+Run 46635327968 (7787ee5): all four APK builds green, but the
+install-smoke launch gate timed out on the FIRST APK (termux,
+android10+) cold boot -- "Bootstrap packages installed
+successfully" appeared, the portable dump loaded, fonts enumerated,
+then the Emacs main thread went SILENT for 300+s (no crash, no ANR)
+and KHALIDMACS_STARTUP_OK never printed.  No ANR trace, nothing to
+grep: the failure names no cause.
+
+Retrain in flight (46655227123, e3b1a06) with two changes: the
+launch-gate timeouts now dump a native backtrace (adb root +
+debuggerd) so a silent hang names its frames, and the overlay is
+REDUCED onto the emacshell v0.2.3 personalization base (pin
+fb750ad): no strings.xml patch, no site-start patch -- the label and
+the deferred pack load come from -Papp.autofillLabel /
+-Papp.autoLoadPacks.  If the train is green, cut v0.1.4 from it; if
+red, the backtrace is the next diagnosis step.  0.1.4 is NOT
+published until its launch gate is green.
