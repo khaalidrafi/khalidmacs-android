@@ -16,6 +16,9 @@ set -eux
 
 found="$(find apks -name '*.apk' -type f | sort)"
 [ -n "${found}" ] || { echo "::error::no APK artifacts to test"; exit 1; }
+# Termux flavors FIRST (the flavor the Owner actually uses -- its
+# result must never be masked by a distro-only stall), distro after.
+found="$(printf '%s\n' "${found}" | grep '/termux/' || true; printf '%s\n' "${found}" | grep '/distro/' || true)"
 apk_count="$(printf '%s\n' "${found}" | wc -l)"
 echo "testing ${apk_count} APK artifact(s)"
 [ "${apk_count}" -ge 4 ] \
@@ -24,7 +27,13 @@ echo "testing ${apk_count} APK artifact(s)"
 AAPT2="${ANDROID_HOME}/build-tools/35.0.0/aapt2"
 LAUNCHER_ACTIVITY="org.gnu.emacs.EmacsActivity"
 
-COLD_WAIT_SECS=240
+# Per-flavor cold-boot budgets.  The distro flavor stages a 126MB
+# Alpine rootfs on top of the bootstrap under emulator ARM
+# translation (run 46608969668: bootstrap done in 20s, rootfs
+# extraction still running 223s in, dump alone 21s) -- it gets the
+# long budget.  The termux flavor needs none of that.
+COLD_WAIT_SECS_TERMUX=300
+COLD_WAIT_SECS_DISTRO=600
 COLD_SETTLE_SECS=45
 WARM_WAIT_SECS=90
 WARM_SETTLE_SECS=30
@@ -223,6 +232,10 @@ sys.exit(1)
   adb logcat -c 2>/dev/null || true
   adb shell am start -W -n "${pkg}/${LAUNCHER_ACTIVITY}"
 
+  case "${flavor}" in
+    termux) COLD_WAIT_SECS=${COLD_WAIT_SECS_TERMUX} ;;
+    distro) COLD_WAIT_SECS=${COLD_WAIT_SECS_DISTRO} ;;
+  esac
   deadline=$(( $(date +%s) + COLD_WAIT_SECS ))
   cold_pid=""
   seen_pid=""
@@ -249,15 +262,23 @@ sys.exit(1)
   [ "${cold_ready}" -eq 1 ] || {
     adb logcat -d > "${cold_log}" 2>/dev/null || true
     echo "::error::${pkg} failed to reach Emacs GUI ready state within ${COLD_WAIT_SECS}s on cold boot"
+    # Diagnosable timeout: what the Emacs thread last did, and where
+    # the (async) distro rootfs staging stands.
+    echo "--- last android_run_debug_thread lines ---"
+    grep 'android_run_debug_thread' "${cold_log}" | tail -n 5 | sed 's/^/logcat: /' || true
+    echo "--- rootfs staging lines ---"
+    grep 'EmacshellRootfs' "${cold_log}" | tail -n 5 | sed 's/^/logcat: /' || true
     tail -n 60 "${cold_log}" || true
     exit 1
   }
 
   verify_startup_marker "${cold_log}" "${pkg}" || exit 1
   if [ "${flavor}" = "distro" ]; then
-    if grep -qE 'DistroRootfsStager.*(FileNotFoundException|Failed to stage)' "${cold_log}"; then
+    # The staging logger's tag is Termux:EmacshellRootfs (the logcat
+    # tag is EmacshellRootfs, the class name is DistroRootfsStager).
+    if grep -qE 'EmacshellRootfs.*(FileNotFoundException|Failed to stage)' "${cold_log}"; then
       echo "::error::DistroRootfsStager failed during cold boot of ${pkg}"
-      grep -C 3 'DistroRootfsStager' "${cold_log}" || true
+      grep -C 3 'EmacshellRootfs' "${cold_log}" || true
       exit 1
     fi
   fi

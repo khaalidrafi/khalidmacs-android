@@ -416,7 +416,11 @@ jobs:
     name: install-smoke (emulator installs AND launches every APK)
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Worst case per flavor: cold wait (termux 300s / distro 600s --
+    # the Alpine rootfs staging under emulator ARM translation is
+    # slow) + settle 45s + warm 90s + settle 30s, x 4 APKs, plus
+    # emulator boot and installs.
+    timeout-minutes: 90
     steps:
       - name: Enable KVM (runner user -> kvm group perms)
         run: |
