@@ -458,3 +458,25 @@ process dies in FORTIFY 'pthread_mutex_lock called on a destroyed
 mutex' in the FeatureBridge thread during activity teardown between
 the two test classes -- an instrumented-lane teardown race, open
 follow-up, not a launch-gate issue.
+
+* INFO retrain at 482c572 died on heredoc terminators; bba7ccd train in flight (2026-12-02)
+
+Independent follow-through (cron agent, 02:45 +08).  Retrain
+46703858822 (pin 482c572) died in the same docker package build,
+new signature: the EMACSHELL_MIRROR here-document terminator in the
+patched termux-tools build.sh lost its leading TAB, so the bash -n
+gate rejected the file in seconds ("here-document at line 65
+delimited by end-of-file") on both flavors and both in-run retries.
+That failure layer is the emacshell bootstrap patch, not the
+khalidmacs overlay: elisp/overlay checks were green on every train.
+emacshell bba7ccd ("heredoc terminators are TABS again") is the
+fix; 94d4b40 re-pins it and train 46709113750 is in flight,
+bootstrap docker ~40 min deep -- well past the bash -n gate that
+killed the two prior trains.  Emulator-lane proof stands
+(46690535233 at 5f87de5, marker mechanism green).  Separate audit
+note: the y-tab-btn void-variable at khalid-common.el:71 is still
+present at tip (condition references the undefined symbol outside
+the condition-case; fix = compare against the [my-tab-btn] vector
+like line 73 does) but is NOT implicated in any observed failure
+(no train reached elisp-on-device), open latent bug, left untouched
+to avoid racing the active retrain.
