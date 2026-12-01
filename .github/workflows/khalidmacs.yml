@@ -348,11 +348,18 @@ jobs:
           # "Khalidmacs (Termux)"/"Khalidmacs (Distro)" via labelBase
           # (emacshell 948fe9b: labels are resValue-from-property, so
           # NOTHING personalized is patched into the tree for branding).
+          # Personalization (emacshell v0.2.3, Owner order 2026-12-01):
+          # the autofill label via -Papp.autofillLabel, and the config
+          # pack required at window-setup via -Papp.autoLoadPacks
+          # (this is where the old strings.xml + site-start patches
+          # went; the base does it now).
           # shellcheck disable=SC2086
           ./gradlew --no-daemon --stacktrace \
             "-PgnuApkApi=${GNU_API}" ${FEAT_ARGS} \
             "-Papp.apkBase=khalidmacs" "-Papp.versionName=${KHALIDMACS_VERSION}" \
             "-Papp.appIdBase=khalidmacs" "-Papp.labelBase=Khalidmacs" \
+            "-Papp.autofillLabel=Khalidmacs Autofill" \
+            "-Papp.autoLoadPacks=khalidmacs" \
             "assemble${cap}Release"
 
       - name: Sign the APK (or upload unsigned, with a warning)

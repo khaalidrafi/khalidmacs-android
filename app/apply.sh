@@ -10,18 +10,24 @@
 #      property, passed by this repo's workflow as
 #      -Papp.labelBase=Khalidmacs ("Khalidmacs (Termux)" /
 #      "Khalidmacs (Distro)" -- distinguishable side by side); the
-#      autofill service label is rebranded here (see below).  No
-#      emacshell file is patched for the app labels.
+#      autofill service label comes from -Papp.autofillLabel
+#      (emacshell >= v0.2.3 generates it as a resValue).  No
+#      emacshell file is patched for ANY label anymore -- the
+#      branding patch is GONE (Owner order 2026-12-01).
 #   2. .emacs.d BUNDLE: this repo's config files (barebones.el,
 #      khalid-common.el, khalidmacs-pkgs.el, khalid-shared.el) become
 #      the `khalidmacs' site-lisp package inside the APK (Emacshell's
 #      dynamic discovery installs every directory under assets/
 #      emacshell/ to ~/.emacs.d/site-lisp/<name>/ and puts it on
-#      EMACSLOADPATH), and Emacshell's site-start.el additionally
-#      loads the config for every INTERACTIVE Emacs -- so the personal
-#      config reaches even installs whose first-boot init.el predates
-#      it.  app/khalidmacs.el defers config application until
-#      `window-setup-hook' so it runs after GUI frame creation.
+#      EMACSLOADPATH), and Emacshell's AUTO-LOAD PACKS (emacshell >=
+#      v0.2.3: -Papp.autoLoadPacks=khalidmacs) require the pack's
+#      entry point for every INTERACTIVE Emacs AFTER the GUI frame is
+#      up -- so the personal config reaches even installs whose
+#      first-boot init.el predates it, and no emacshell file is
+#      patched for it either (the site-start patch is GONE too).
+#      app/khalidmacs.el still defers its own frame/font/toolbar
+#      setup until `window-setup-hook' (it runs directly when the
+#      base's loader requires it at window-setup time).
 #   3. RELEASE RENDERING STABILITY: EmacsSurfaceView renders into its own
 #      software ARGB_8888 Bitmap.  Setting android:hardwareAccelerated="false"
 #      on EmacsActivity in emacs/src/main/AndroidManifest.xml avoids HWUI
@@ -97,19 +103,19 @@ if grep -qE ':vc[[:space:]]' "${site_lisp}/khalid-common.el"; then
 
 cp "${HERE}/app/khalidmacs.el" "${site_lisp}/khalidmacs.el"
 
-site_start="${ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el"
-[ -f "${site_start}" ] || { echo "error: ${site_start} missing" >&2; exit 1; }
-if ! grep -q "require 'khalidmacs" "${site_start}"; then
-    cat >> "${site_start}" <<'EOF'
-
-;; khalidmacs-android build: the bundled personal config.  Interactive
-;; sessions only -- the config defers frame/font/toolbar setup until
-;; `window-setup-hook' and stays out of `emacs --batch'.
-(unless noninteractive (require 'khalidmacs nil t))
-EOF
-fi
-grep -q "require 'khalidmacs" "${site_start}" || {
-    echo "error: site-start wiring failed" >&2; exit 1; }
+# ------------------------------------------------- auto-load wiring (base)
+# The base (emacshell >= v0.2.3) requires every -Papp.autoLoadPacks
+# pack at window-setup time itself; the old site-start.el patch is
+# GONE.  Fail loudly if the pinned tree predates the base capability
+# (the overlay would silently lose the config reach otherwise).
+personalize="${ES}/app/src/emacshell/assets/emacshell/emacshell/emacshell-personalize.el"
+[ -f "${personalize}" ] || {
+    echo "error: emacshell drift: no emacshell-personalize.el in the pinned tree (the auto-load pack capability is missing; the pin predates v0.2.3?)" >&2; exit 1; }
+grep -q "emacshell-personalize" \
+    "${ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el" || {
+    echo "error: emacshell drift: site-start no longer loads the personalize loader" >&2; exit 1; }
+grep -q "app.autoLoadPacks" "${ES}/app/build.gradle" || {
+    echo "error: emacshell drift: -Papp.autoLoadPacks no longer exists in app/build.gradle" >&2; exit 1; }
 
 # --------------------------------------------------- password-store-android
 psa_pin="${HERE}/app/pins/password-store-android.txt"
@@ -133,18 +139,24 @@ cp "${psa_dir}/README.md" "${psa_site_lisp}/"
     echo "error: password-store-android.el empty at the pin (drift?)" >&2; exit 1; }
 
 # ------------------------------------------------------------ autofill label
-af_strings="${ES}/feature-autofill/src/main/res/values/strings.xml"
-[ -f "${af_strings}" ] || { echo "error: ${af_strings} missing" >&2; exit 1; }
-if grep -q '<string name="autofill_service_label">Emacshell Autofill</string>' "${af_strings}"; then
-    sed -i 's|<string name="autofill_service_label">Emacshell Autofill</string>|<string name="autofill_service_label">Khalidmacs Autofill</string>|' "${af_strings}"
-fi
-grep -q '<string name="autofill_service_label">Khalidmacs Autofill</string>' "${af_strings}" || {
-    echo "error: autofill label rebrand failed (Emacshell drift?)" >&2; exit 1; }
+# GONE as a patch (Owner order 2026-12-01): the base generates the
+# label from -Papp.autofillLabel (emacshell >= v0.2.3); this repo's
+# workflow passes "Khalidmacs Autofill".  Only the drift check
+# remains: the pinned tree MUST generate the label as a resValue
+# (a pin that predates the property would ship the wrong label).
+af_gradle="${ES}/feature-autofill/build.gradle"
+[ -f "${af_gradle}" ] || { echo "error: ${af_gradle} missing" >&2; exit 1; }
+grep -q "autofillLabel" "${af_gradle}" \
+    && grep -q "resValue 'string', 'autofill_service_label'" "${af_gradle}" || {
+    echo "error: emacshell drift: the autofill label is no longer a -Papp.autofillLabel resValue (the pin predates v0.2.3?)" >&2; exit 1; }
+[ ! -f "${ES}/feature-autofill/src/main/res/values/strings.xml" ] \
+    || ! grep -q '<string name="autofill_service_label"' "${ES}/feature-autofill/src/main/res/values/strings.xml" || {
+    echo "error: emacshell drift: a hardcoded autofill_service_label returned to strings.xml" >&2; exit 1; }
 
 echo "Khalidmacs overlay applied to ${ES}:"
 echo "  labels (via -Papp.labelBase=Khalidmacs): Khalidmacs (Termux) / Khalidmacs (Distro)"
+echo "  autofill label (via -Papp.autofillLabel): Khalidmacs Autofill"
 echo "  EmacsActivity rendering: android:hardwareAccelerated=\"false\""
-echo "  autofill label: Khalidmacs Autofill"
 echo "  site-lisp package: khalidmacs ($(ls -1 "${site_lisp}" | tr '\n' ' '))"
 echo "  site-lisp package: password-store-android (pinned ${psa_commit:0:7})"
-echo "  site-start: loads khalidmacs cleanly (window-setup-hook deferred)"
+echo "  auto-load (via -Papp.autoLoadPacks=khalidmacs): base requires the pack at window-setup"

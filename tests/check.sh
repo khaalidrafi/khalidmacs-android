@@ -157,6 +157,7 @@ mkdir -p \
 
 cat > "${MOCK_ES}/app/build.gradle" <<'EOF'
 resValue 'string', 'application_name', "${labelBase} (Termux)"
+// app.autoLoadPacks: the generated auto-load-packs control file
 EOF
 cat > "${MOCK_ES}/emacs/src/main/AndroidManifest.xml" <<'EOF'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -169,9 +170,21 @@ cat > "${MOCK_ES}/emacs/src/main/AndroidManifest.xml" <<'EOF'
 EOF
 cat > "${MOCK_ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el" <<'EOF'
 (require 'emacshell nil t)
+(unless noninteractive
+  (require 'emacshell-personalize nil t))
+EOF
+cat > "${MOCK_ES}/app/src/emacshell/assets/emacshell/emacshell/emacshell-personalize.el" <<'EOF'
+;;; emacshell-personalize.el --- auto-loaded config packs
+(provide 'emacshell-personalize)
+EOF
+cat > "${MOCK_ES}/feature-autofill/build.gradle" <<'EOF'
+def autofillLabel = rootProject.findProperty('app.autofillLabel') ?: 'Emacshell Autofill'
+resValue 'string', 'autofill_service_label', autofillLabel
 EOF
 cat > "${MOCK_ES}/feature-autofill/src/main/res/values/strings.xml" <<'EOF'
-<resources><string name="autofill_service_label">Emacshell Autofill</string></resources>
+<resources>
+    <!-- autofill_service_label is a resValue from -Papp.autofillLabel -->
+</resources>
 EOF
 
 echo ';;; password-store-android.el' > "${MOCK_PSA}/password-store-android.el"
@@ -191,6 +204,12 @@ bash "${MOCK_KM}/app/apply.sh" "${MOCK_ES}"
 # Running apply.sh a second time must remain idempotent.
 bash "${MOCK_KM}/app/apply.sh" "${MOCK_ES}"
 grep -q 'android:hardwareAccelerated="false"' "${MOCK_ES}/emacs/src/main/AndroidManifest.xml"
-[ "$(grep -c "require 'khalidmacs" "${MOCK_ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el")" -eq 1 ]
+# The site-start patch is GONE (Owner order 2026-12-01): the base's
+# auto-load packs require the entry pack at window-setup; the pinned
+# tree's own site-start must stay untouched by the overlay.
+[ "$(grep -c "khalidmacs" "${MOCK_ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el")" -eq 0 ]
+# The config pack is bundled and the autofill strings.xml stays clean.
+[ -f "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/khalidmacs.el" ]
+! grep -q '<string name="autofill_service_label"' "${MOCK_ES}/feature-autofill/src/main/res/values/strings.xml"
 
 echo "check.sh: ALL CHECKS PASSED"

@@ -53,6 +53,18 @@
 # that property ("Khalidmacs (Termux)" / "Khalidmacs (Distro)"),
 # and emulator-smoke.sh is base-agnostic (EMACSHELL_SMOKE_* env)
 # so a downstream lane can reuse the pinned tree's own suite.
+# v0.2.3 (fb750ad): the personalization base (Owner order,
+# Discord 2026-12-01) -- the overlay's LAST two emacshell file
+# patches are gone: the autofill label is -Papp.autofillLabel
+# (feature-autofill/build.gradle resValue) and the config pack is
+# required by the BASE at window-setup time (-Papp.autoLoadPacks),
+# which also prints the EMACSHELL_STARTUP_OK readiness line every
+# base build.  This overlay is now pins + -P properties + pack
+# files.  emacshell CI: dispatch run 46649781833 (all flags) green;
+# released as v0.2.3.  NOTE: emacshell's own emulator lane is red on
+# `pkg --check-mirror update' (pkg[93] syntax error under the
+# bootstrap's shell -- under investigation, unrelated to this
+# overlay's lanes).
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=1b460bdefbad1f2f28001fe64658a88902527d39
+commit=fb750ad7f7a4bf178694e1312f1dc20734872f01
