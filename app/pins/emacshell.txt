@@ -67,4 +67,4 @@
 # overlay's lanes).
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=fb750ad7f7a4bf178694e1312f1dc20734872f01
+commit=5f87de5b395ead413c65b0fef86d2ba9fd9035c6
