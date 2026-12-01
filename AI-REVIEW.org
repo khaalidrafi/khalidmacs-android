@@ -458,3 +458,24 @@ process dies in FORTIFY 'pthread_mutex_lock called on a destroyed
 mutex' in the FeatureBridge thread during activity teardown between
 the two test classes -- an instrumented-lane teardown race, open
 follow-up, not a launch-gate issue.
+
+* DONE v0.1.4 RELEASED: every launch green end to end (2026-12-01)
+
+Retrain 4 (46709113750, overlay 94d4b40, base bba7ccd) went GREEN
+end to end: both bootstraps, all four signed APKs, and the
+install-smoke launch gate -- every one of the 8 launch logs (4 APKs
+x cold+warm) carries BOTH readiness lines:
+
+  KHALIDMACS_STARTUP_OK frame=gui buffer=*scratch* error=none
+  EMACSHELL_STARTUP_OK frame=gui buffer=*scratch* error=none
+
+khalidmacs v0.1.4 is published (4 APKs + sha256 sidecars) from that
+run: the first Khalidmacs release whose config ACTUALLY LOADS on
+the Android port.  The full causal chain, proven along the way:
+(1) v0.1.x crash = emacshell-prefixed bootstrap binaries dead on
+the khalidmacs appId (fixed by the own-lane khalidmacs-prefixed
+bootstrap, v0.1.3); (2) v0.1.3's silent app = the config never
+loaded at all -- EMACSLOADPATH never reached the native Emacs, so
+site-start, the personalize pass, the pack and every marker were
+dead since v0.1.x (masked by survival-only gates); now fixed by the
+port's own flat files/site-lisp contract in emacshell v0.2.4.
