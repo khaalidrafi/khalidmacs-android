@@ -11,7 +11,7 @@
 ;; The khaalidrafi package fleet for Android — every package here is
 ;; Android-capable (org.gnu.emacs app or Termux Emacs).  Packages are
 ;; pinned through `package-vc-selected-packages' and installed with
-;; M-x khalidmacs-pkgs-install (or package-vc-install-selected-packages);
+;; M-x khalidmacs-android-pkgs-install (or package-vc-install-selected-packages);
 ;; nothing is fetched at load time.
 ;;
 ;; The heart is the org-activity goals feature (Owner order
@@ -30,13 +30,13 @@
 
 ;;; Code:
 
-(require 'org)
-
-;; Fleet functions wired below live in the org-activity repo.
 (declare-function org-activity-mode "org-activity" (&optional arg))
 (declare-function org-activity-goals-mode "org-activity-goals" (&optional arg))
 (declare-function org-activity-goals-sync "org-activity-goals" ())
 (declare-function org-activity-widget-register "org-activity-widget" ())
+(declare-function package-vc-install-selected-packages "package-vc" (&optional pkgs))
+
+(defvar package-vc-selected-packages)
 
 (defgroup khalidmacs-android-pkgs nil
   "The khaalidrafi package fleet on Android."
@@ -44,6 +44,7 @@
 
 (defconst khalidmacs-android-pkgs--fleet
   '((org-activity . (:url "https://github.com/khaalidrafi/org-activity.git"))
+    (telega . (:url "https://github.com/zevlg/telega.el.git"))
     (telega-org . (:url "https://github.com/khaalidrafi/telega-org.git"))
     (emacs-purple . (:url "https://github.com/khaalidrafi/emacs-purple.git"))
     (lark-org . (:url "https://github.com/khaalidrafi/lark-org.git"))
@@ -74,15 +75,19 @@ other packages are kept untouched."
 (defun khalidmacs-android-pkgs-install ()
   "Install every fleet package that is missing."
   (interactive)
+  (require 'package-vc)
   (khalidmacs-android-pkgs-register)
   (package-vc-install-selected-packages))
 
 (khalidmacs-android-pkgs-register)
+(with-eval-after-load 'package-vc
+  (khalidmacs-android-pkgs-register))
 
 ;; ---------------------------------------------------------------------
 ;; Activity tracking + goals (the ReadEra -> TODO DONE loop)
 ;; ---------------------------------------------------------------------
 (with-eval-after-load 'org-activity
+  (require 'org nil t)
   (org-activity-mode 1)
   ;; Credit matched app usage to agenda TODOs every 5 minutes.
   (org-activity-goals-mode 1)

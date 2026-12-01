@@ -20,7 +20,13 @@
 #      EMACSLOADPATH), and Emacshell's site-start.el additionally
 #      loads the config for every INTERACTIVE Emacs -- so the personal
 #      config reaches even installs whose first-boot init.el predates
-#      it.
+#      it.  app/khalidmacs.el defers config application until
+#      `window-setup-hook' so it runs after GUI frame creation.
+#   3. RELEASE RENDERING STABILITY: EmacsSurfaceView renders into its own
+#      software ARGB_8888 Bitmap.  Setting android:hardwareAccelerated="false"
+#      on EmacsActivity in emacs/src/main/AndroidManifest.xml avoids HWUI
+#      GPU texture bloat/reclaim OOMs and hwuiTask crashes in release
+#      builds as well as debug builds.
 #
 # Every patch below fails LOUDLY when the pinned tree drifts -- a
 # silent miss would ship an unbranded or unconfigured app.
@@ -36,15 +42,6 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     echo "error: ${ES} does not look like the Emacshell tree" >&2; exit 1; }
 
 # ---------------------------------------------------------------- branding
-# The app labels come from the -Papp.labelBase GRADLE PROPERTY now
-# (emacshell 948fe9b: its own flavor strings.xml overrides are gone,
-# per the Owner order that NOTHING personalized lives in emacshell --
-# each flavor injects application_name via resValue from the
-# property).  This workflow passes -Papp.labelBase=Khalidmacs at
-# assemble time, producing the labels "Khalidmacs (Termux)" /
-# "Khalidmacs (Distro)"; no emacshell file is touched for branding.
-# The install-smoke gate asserts the badging label matches
-# 'application-label.*Khalidmacs' -- both flavors satisfy it.
 if grep -q 'name="application_name"' \
       "${ES}/app/src/main/res/values/strings.xml" 2>/dev/null; then
     echo "error: branding drift: emacshell's main strings.xml defines application_name again (should be resValue-only from -Papp.labelBase)" >&2; exit 1; fi
@@ -52,51 +49,69 @@ grep -q "resValue 'string', 'application_name', \"\${labelBase} (Termux)\"" \
     "${ES}/app/build.gradle" || {
     echo "error: branding drift: app/build.gradle no longer derives the flavor labels from -Papp.labelBase (re-derive the overlay)" >&2; exit 1; }
 
+# --------------------------------------------------- software rendering flag
+emacs_manifest="${ES}/emacs/src/main/AndroidManifest.xml"
+[ -f "${emacs_manifest}" ] || {
+    echo "error: ${emacs_manifest} missing (Emacshell layout drift?)" >&2; exit 1; }
+python3 - "${emacs_manifest}" <<'PY'
+import pathlib, sys
+
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+marker = 'android:name="org.gnu.emacs.EmacsActivity"'
+idx = text.find(marker)
+if idx == -1:
+    sys.exit(f"error: {marker} not found in {p}")
+tag_start = text.rfind("<activity", 0, idx)
+tag_end = text.find(">", idx)
+if tag_start == -1 or tag_end == -1:
+    sys.exit(f"error: malformed <activity> block for EmacsActivity in {p}")
+attrs = text[tag_start:tag_end]
+if 'android:hardwareAccelerated="true"' in attrs:
+    sys.exit(f"error: EmacsActivity explicitly sets hardwareAccelerated=true in {p}")
+if 'android:hardwareAccelerated="false"' not in attrs:
+    updated = text[:idx + len(marker)] + '\n            android:hardwareAccelerated="false"' + text[idx + len(marker):]
+    p.write_text(updated, encoding="utf-8")
+    text = updated
+idx = text.find(marker)
+tag_start = text.rfind("<activity", 0, idx)
+tag_end = text.find(">", idx)
+if 'android:hardwareAccelerated="false"' not in text[tag_start:tag_end]:
+    sys.exit(f"error: failed to verify android:hardwareAccelerated=\"false\" on EmacsActivity in {p}")
+PY
+
 # ------------------------------------------------------------ .emacs.d bundle
 site_lisp="${ES}/app/src/emacshell/assets/emacshell/khalidmacs"
 mkdir -p "${site_lisp}"
 
-# The fleet files, from THIS repo's root.
 for f in barebones.el khalid-common.el khalidmacs-pkgs.el khalid-shared.el; do
     [ -f "${HERE}/${f}" ] || { echo "error: ${f} missing from the khalidmacs-android repo root" >&2; exit 1; }
     cp "${HERE}/${f}" "${site_lisp}/${f}"
 done
 
-# khalid-common.el loads barebones.el RELATIVE TO ITS OWN DIRECTORY
-# (install-location-agnostic: works standalone at ~/emacs-android and
-# inside the site-lisp package alike), so no build-time rewrite is
-# needed anymore -- the file is copied verbatim.  The load must stay
-# dir-relative; a loud check below catches a regression to an
-# absolute path.
 grep -q 'file-name-directory (or load-file-name buffer-file-name)' \
     "${site_lisp}/khalid-common.el" || {
     echo "error: khalid-common.el no longer loads barebones dir-relatively (drift)" >&2; exit 1; }
+if grep -qE ':vc[[:space:]]' "${site_lisp}/khalid-common.el"; then
+    echo "error: khalid-common.el must not use :vc (use-package :vc fetches/clones at startup)" >&2; exit 1; fi
 
-# The package entry point: defines the prefix helpers and loads the
-# fleet (guarded, batch-safe).
 cp "${HERE}/app/khalidmacs.el" "${site_lisp}/khalidmacs.el"
 
-# Wire it into every interactive session: Emacshell's site-start
-# loads for EVERY Emacs the app starts, on every install.
 site_start="${ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el"
-cat >> "${site_start}" <<'EOF'
+[ -f "${site_start}" ] || { echo "error: ${site_start} missing" >&2; exit 1; }
+if ! grep -q "require 'khalidmacs" "${site_start}"; then
+    cat >> "${site_start}" <<'EOF'
 
 ;; khalidmacs-android build: the bundled personal config.  Interactive
-;; sessions only -- the config sets up fonts, the package fleet and
-;; UI state and must stay out of `emacs --batch'.
+;; sessions only -- the config defers frame/font/toolbar setup until
+;; `window-setup-hook' and stays out of `emacs --batch'.
 (unless noninteractive (require 'khalidmacs nil t))
 EOF
+fi
 grep -q "require 'khalidmacs" "${site_start}" || {
     echo "error: site-start wiring failed" >&2; exit 1; }
 
 # --------------------------------------------------- password-store-android
-# The Owner's purpose (2026-11-30): passwords from the password-store
-# pkg autofill OUTSIDE Emacs. The autofill PROVIDER is Emacshell's
-# feature-autofill (built via the autofill flag this workflow passes);
-# the Emacs-side manager pkg lives in its OWN repo (no-bundling law)
-# and the personal build bundles it at a pin: the Elisp (auth-source-
-# pass enablement + the feature-bridge wrappers) and the pass-android
-# CLI.
 psa_pin="${HERE}/app/pins/password-store-android.txt"
 [ -f "${psa_pin}" ] || { echo "error: ${psa_pin} missing" >&2; exit 1; }
 psa_repo="$(sed -n 's/^repo=//p' "${psa_pin}")"
@@ -104,6 +119,7 @@ psa_commit="$(sed -n 's/^commit=//p' "${psa_pin}")"
 [ -n "${psa_repo}" ] && [ -n "${psa_commit}" ] || {
     echo "error: password-store-android pin incomplete" >&2; exit 1; }
 psa_dir="$(mktemp -d)"
+trap 'rm -rf "${psa_dir}"' EXIT
 git init -q "${psa_dir}"
 git -C "${psa_dir}" remote add origin "${psa_repo}"
 git -C "${psa_dir}" fetch --depth 1 origin "${psa_commit}"
@@ -117,9 +133,8 @@ cp "${psa_dir}/README.md" "${psa_site_lisp}/"
     echo "error: password-store-android.el empty at the pin (drift?)" >&2; exit 1; }
 
 # ------------------------------------------------------------ autofill label
-# The feature's neutral label becomes Khalidmacs' own (the service
-# lists as "Khalidmacs Autofill" under Settings > Autofill service).
 af_strings="${ES}/feature-autofill/src/main/res/values/strings.xml"
+[ -f "${af_strings}" ] || { echo "error: ${af_strings} missing" >&2; exit 1; }
 if grep -q '<string name="autofill_service_label">Emacshell Autofill</string>' "${af_strings}"; then
     sed -i 's|<string name="autofill_service_label">Emacshell Autofill</string>|<string name="autofill_service_label">Khalidmacs Autofill</string>|' "${af_strings}"
 fi
@@ -128,7 +143,8 @@ grep -q '<string name="autofill_service_label">Khalidmacs Autofill</string>' "${
 
 echo "Khalidmacs overlay applied to ${ES}:"
 echo "  labels (via -Papp.labelBase=Khalidmacs): Khalidmacs (Termux) / Khalidmacs (Distro)"
+echo "  EmacsActivity rendering: android:hardwareAccelerated=\"false\""
 echo "  autofill label: Khalidmacs Autofill"
 echo "  site-lisp package: khalidmacs ($(ls -1 "${site_lisp}" | tr '\n' ' '))"
 echo "  site-lisp package: password-store-android (pinned ${psa_commit:0:7})"
-echo "  site-start: loads khalidmacs for interactive Emacsen"
+echo "  site-start: loads khalidmacs cleanly (window-setup-hook deferred)"

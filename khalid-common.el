@@ -1,115 +1,160 @@
+;;; khalid-common.el --- Common Android Emacs setup -*- lexical-binding: t; -*-
+
+;;; Code:
+
+(declare-function find-font "font.c" (spec &optional frame))
+(declare-function font-spec "font.c" (&rest args))
+(declare-function set-fontset-font "fontset.c" (name target font-spec &optional frame add))
+(declare-function tool-bar-mode "tool-bar" (&optional arg))
+(declare-function tool-bar-add-item "tool-bar" (icon def key &rest props))
+(declare-function org-link-set-parameters "ol" (type &rest parameters))
+(declare-function org-entry-get "org" (pom property &optional inherit literal-nil))
+(declare-function org-entry-properties "org" (&optional pom which))
+
+(defvar use-default-font-for-symbols)
+(defvar touch-screen-preview-select)
+(defvar tool-bar-map)
+(defvar Info-directory-list)
+(defvar browse-url-elinks-wrapper)
+(defvar telega-use-images)
+(defvar telega-emoji-use-images)
+(defvar telega-server-libs-prefix)
+
 ;; barebones.el sits NEXT TO this file, wherever it is installed:
 ;; ~/emacs-android standalone, or the app's site-lisp package dir
 ;; (the Khalidmacs APK installs this file into
 ;; ~/.emacs.d/site-lisp/khalidmacs/ on EMACSLOADPATH -- an absolute
 ;; ~/emacs-android path would only work standalone).
-(load (expand-file-name
-       "barebones.el"
-       (file-name-directory (or load-file-name buffer-file-name))))
+(let ((dir (file-name-directory (or load-file-name buffer-file-name))))
+  (when dir
+    (load (expand-file-name "barebones.el" dir) nil t)))
 
-(tool-bar-mode)
+(when (fboundp 'tool-bar-mode)
+  (tool-bar-mode 1))
 
-(when (display-graphic-p)
+(defun khalidmacs--setup-fontsets (&optional frame)
+  "Configure fallback fontsets on graphic FRAME for available fonts."
+  (let ((target (or frame (selected-frame))))
+    (when (and (display-graphic-p target)
+               (fboundp 'find-font)
+               (fboundp 'font-spec)
+               (fboundp 'set-fontset-font))
+      (when (find-font (font-spec :family "Symbols Nerd Font Mono") target)
+        (set-fontset-font t 'unicode "Symbols Nerd Font Mono" nil 'prepend))
+      (dolist (font '("Noto Sans Arabic" "Noto Sans Bengali"))
+        (when (find-font (font-spec :family font) target)
+          (set-fontset-font "fontset-default" nil font nil 'prepend)))
+      (setq use-default-font-for-symbols nil)
+      (when (find-font (font-spec :family "Symbola") target)
+        (set-fontset-font t 'symbol "Symbola" nil 'prepend))
+      (when (find-font (font-spec :family "Noto Color Emoji") target)
+        (set-fontset-font t 'emoji "Noto Color Emoji" nil 'prepend))
+      (message "Fontsets successfully set!"))))
 
-  (set-fontset-font t 'unicode "Symbols Nerd Font Mono" nil 'prepend)
-
-  (dolist (font '("Noto Sans Arabic" "Noto Sans Bengali"))
-    (set-fontset-font "fontset-default" nil font nil 'prepend))
-  (setq use-default-font-for-symbols nil)
-
-  (set-fontset-font t 'symbol "Symbola" nil 'prepend)
-
-  (set-fontset-font t 'emoji "Noto Color Emoji" nil 'prepend)
-
-  (message "Fontsets successfully set!")
-  )
+(khalidmacs--setup-fontsets)
+(add-hook 'after-make-frame-functions #'khalidmacs--setup-fontsets)
 
 (setq touch-screen-preview-select t)
 
-
-;; Add tab key to tool bar
+;; Add tab key to tool bar.
 (defun my-insert-tab-key ()
   "Insert TAB key, like pressing TAB in keyboard would."
   (interactive)
   (push ?\t unread-command-events))
 
-(tool-bar-add-item "right-arrow" 'my-insert-tab-key 'my-tab-btn)
-;;;;
+(defun khalidmacs--setup-toolbar ()
+  "Add the convenience TAB button to `tool-bar-map' once."
+  (when (and (display-graphic-p)
+             (fboundp 'tool-bar-add-item)
+             (boundp 'tool-bar-map)
+             (keymapp tool-bar-map)
+             (not (lookup-key tool-bar-map [my-tab-btn])))
+    (condition-case err
+        (tool-bar-add-item "right-arrow" #'my-insert-tab-key 'my-tab-btn)
+      (error
+       (message "khalidmacs: toolbar setup skipped (%s)"
+                (error-message-string err))))))
 
-
-;; (setq backup-directory-alist `(("." . "~/.saves/")))
+(if after-init-time
+    (khalidmacs--setup-toolbar)
+  (add-hook 'window-setup-hook #'khalidmacs--setup-toolbar))
 
 (defun conc-env (var &rest path-parts)
-  "Concatenate environment variable VAR with PATH-PARTS.
-Example: (env-path \"PREFIX\" \"/bin/bash\") → \"/data/.../usr/bin/bash\""
-  (apply #'concat (getenv var) path-parts))
-;; Set value of the environment variable GIT_ASKPASS
-(setenv "GIT_ASKPASS" (conc-env "HOME" "/.git-askpass"))
+  "Concatenate environment variable VAR with PATH-PARTS, or nil if unset."
+  (let ((base (getenv var)))
+    (when base
+      (apply #'concat base path-parts))))
 
-;; Define a function to easily get the value of Termux path from $PREFIX
+(let ((askpass (conc-env "HOME" "/.git-askpass")))
+  (when askpass
+    (setenv "GIT_ASKPASS" askpass)))
+
+;; Return the value of Termux prefix from $PREFIX.
 (defun get-prefix ()
+  "Return the Termux prefix directory from $PREFIX."
   (getenv "PREFIX"))
 
-(when (featurep 'android)
-  (add-to-list 'Info-directory-list (expand-file-name "~/info"))
-  )
+(when (and (featurep 'android) (boundp 'Info-directory-list))
+  (add-to-list 'Info-directory-list (expand-file-name "~/info")))
 
 ;; EDITOR: the emacsclient of THIS Emacs installation -- never a
-;; hard-coded org.gnu.emacs path (any app id must work, the Khalidmacs
-;; APK included).  The Android ports ship emacsclient as
-;; <package>/lib/libemacsclient.so and set HOME=<package>/files, so
-;; ../lib/libemacsclient.so is the client; Termux Emacs has
-;; $PREFIX/bin/emacsclient on exec-path.
-(let ((editor
-       (cond ((and (featurep 'android) (getenv "HOME")
-                   (file-exists-p
-                    (expand-file-name "../lib/libemacsclient.so" (getenv "HOME"))))
-              (concat (expand-file-name "../lib/libemacsclient.so"
-                                        (getenv "HOME"))
-                      " -c"))
-             ((executable-find "emacsclient") "emacsclient -c"))))
-  (when editor (setenv "EDITOR" editor)))
+;; hard-coded org.gnu.emacs path.  The Android port ships emacsclient
+;; as <package>/lib/<arch>/libemacsclient.so (on PATH via native lib
+;; dir or next to invocation-directory); Termux Emacs has `emacsclient'
+;; on exec-path.
+(let* ((home (getenv "HOME"))
+       (client
+        (cond
+         ((executable-find "libemacsclient.so"))
+         ((and invocation-directory
+               (file-exists-p
+                (expand-file-name "libemacsclient.so" invocation-directory)))
+          (expand-file-name "libemacsclient.so" invocation-directory))
+         ((and (featurep 'android) home
+               (file-exists-p
+                (expand-file-name "../lib/libemacsclient.so" home)))
+          (expand-file-name "../lib/libemacsclient.so" home))
+         ((executable-find "emacsclient")))))
+  (when client
+    (setenv "EDITOR" (concat client " -c"))))
 
-(use-package telega
-  :defer t
-  :vc (:url https://github.com/zevlg/telega.el :rev "ff06f58364375c96477561f265e3dbf55a8ad231")
-  :init
-  (setq telega-use-images nil)
-  (setq telega-emoji-use-images nil)
-  :config
+;; Telega settings only -- never fetch via `:vc' at load/startup time
+;; (AGENTS.md: fleet packages are installed explicitly via
+;; `khalidmacs-android-pkgs-install').
+(setq telega-use-images nil
+      telega-emoji-use-images nil)
+(with-eval-after-load 'telega
+  (setq telega-server-libs-prefix (get-prefix)))
 
-  ;; (setq telega-tdlib-min-version "1.8.50")
-
-  (setq telega-server-libs-prefix (get-prefix))
-
-  ;; (setq telega-use-svg-base-uri nil)
-  )
-
-
-;; (use-package org-alert
-;;   :config
-;;   (org-alert-enable))
-
-
-(setenv "PATH" (format "%s:%s" (expand-file-name "~/.local/bin/") (getenv "PATH")))
-
-(push (expand-file-name "~/.local/bin/") exec-path)
+(let ((local-bin (expand-file-name "~/.local/bin/"))
+      (cur-path (getenv "PATH")))
+  (unless (and cur-path (member local-bin (parse-colon-path cur-path)))
+    (setenv "PATH"
+            (if (and cur-path (not (string= "" cur-path)))
+                (concat local-bin ":" cur-path)
+              local-bin)))
+  (add-to-list 'exec-path local-bin))
 
 (defun khalid/start-rdircd ()
-  (start-process-shell-command "rdircd" "*rdircd log*" "proot-distro login --termux-home archlinux -- rdircd"))
+  "Start rdircd inside the Arch proot-distro container."
+  (start-process-shell-command
+   "rdircd" "*rdircd log*"
+   "proot-distro login --termux-home archlinux -- rdircd"))
 
 (setq browse-url-elinks-wrapper nil)
 
-(org-link-set-parameters
- "tel"
- :follow (lambda (number)
-           (start-process-shell-command
-            "termux-dial"
-            nil
-            (concat "am start -a android.intent.action.DIAL -d tel:" number))))
+(with-eval-after-load 'org
+  (org-link-set-parameters
+   "tel"
+   :follow (lambda (number)
+             (start-process-shell-command
+              "termux-dial"
+              nil
+              (concat "am start -a android.intent.action.DIAL -d tel:"
+                      (replace-regexp-in-string "[^+0-9*#]" "" number))))))
 
 (defun org-contacts-dial-phone-at-point ()
-  "Dial the phone number at point (preferring :TEL:, then :item1.TEL:) using Android's dialer via Termux."
+  "Dial phone at point (:TEL: or :item1.TEL:) via Android dialer."
   (interactive)
   (let* ((number (or (org-entry-get (point) "TEL")
                      (org-entry-get (point) "TEL;TYPE=\"voice,work\"")
@@ -118,18 +163,19 @@ Example: (env-path \"PREFIX\" \"/bin/bash\") → \"/data/.../usr/bin/bash\""
         (start-process-shell-command
          "termux-dial"
          nil
-         (concat "am start -a android.intent.action.DIAL -d tel:" (replace-regexp-in-string "[^+0-9*#]" "" number)))
+         (concat "am start -a android.intent.action.DIAL -d tel:"
+                 (replace-regexp-in-string "[^+0-9*#]" "" number)))
       (message "No usable phone number property found at point!"))))
 
 (defun org-contacts-dial-any-phone-at-point ()
-  "Interactively dial any phone number on the current org-contacts entry using Termux's am command."
+  "Interactively dial any phone number on the current org-contacts entry."
   (interactive)
   (let* ((all-props (org-entry-properties (point)))
          (tel-props
           (seq-filter
            (lambda (prop)
-             (or (string-match-p "\\`TEL" (car prop))          ; TEL, TEL;TYPE=...
-                 (string-match-p "\\`item[0-9]+\\.TEL\\'" (car prop)))) ; item1.TEL, etc.
+             (or (string-match-p "\\`TEL" (car prop))
+                 (string-match-p "\\`item[0-9]+\\.TEL\\'" (car prop))))
            all-props))
          (choices
           (mapcar (lambda (prop)
@@ -145,8 +191,10 @@ Example: (env-path \"PREFIX\" \"/bin/bash\") → \"/data/.../usr/bin/bash\""
         (org-contacts--dial-number (cdr (assoc choice choices))))))))
 
 (defun org-contacts--dial-number (number)
-  "Dial NUMBER using Android's dialer via Termux. Cleans for Tel URI."
+  "Dial NUMBER using Android's dialer.  Cleans for tel: URI."
   (let* ((cleaned (replace-regexp-in-string "[^+0-9*#]" "" number)))
     (start-process-shell-command
      "termux-dial" nil
      (concat "am start -a android.intent.action.DIAL -d tel:" cleaned))))
+
+;;; khalid-common.el ends here

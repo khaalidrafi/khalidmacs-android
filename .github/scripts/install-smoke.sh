@@ -1,38 +1,19 @@
 #!/bin/bash
-# install-smoke.sh -- the khalidmacs APK installation + LAUNCH test.
+# install-smoke.sh -- install, launch, and verify Emacs buffer readiness
+# on BOTH cold first boot and warm second launch for every produced APK.
 #
-# WHY (Owner orders, Discord #hq): "You don't have enough tests for
-# khalidmacs app, and that's why you missed the installation bug.
-# Please cover APK installation in your tests." (2026-11-30) -- covered
-# below by installing every built APK.  And "Khalidmacs crashes at
-# launch. Bruh, please test well!" (2026-11-30) -- the v0.1.1 release
-# APKs INSTALLED fine but crashed the moment the Owner opened them,
-# because no test ever LAUNCHED the app: installation proves the
-# manifest and signature; only a launch exercises Application.onCreate,
-# the Emacs native start, the bootstrap kick-off and the feature
-# bridge.  Every APK is therefore also STARTED on the emulator below and
-# the process must SURVIVE with no fatal crash in logcat.
-#
-# Invoked as ONE line by the android-emulator-runner action (its
-# parseScript() runs every line of `script:` as its own sh -c, so
-# shell state must live in this file, not across script lines -- the
-# same trap Emacshell's emulator.yml documents from run 45244076439).
-# bash (not POSIX sh) on purpose: the arithmetic and the loops are
-# clearer than dash gymnastics.
-#
-# Logcat from every launch is written to launch-<flavor>.log next to
-# this process's cwd, for the workflow's artifact upload step (success
-# or failure -- a green gate still wants its logcat readable).
+# Release APKs are non-debuggable (`debuggable=false`), so diagnostics
+# come from:
+#   - logcat (`TermuxInstaller`, `DistroRootfsStager`, and
+#     `android_run_debug_thread` carrying `KHALIDMACS_STARTUP_OK ...`),
+#   - `dumpsys activity services` (EmacsService alive),
+#   - `dumpsys window displays` + `dumpsys activity activities`
+#     (`EmacsActivity` focused/resumed on top, no system crash/ANR dialog),
+#   - `uiautomator dump` when UI transitions settle (asserts app hierarchy
+#     and zero crash/ANR dialogs),
+#   - `input keyevent 62` (live keystroke sent into the Emacs buffer).
 set -eux
 
-# The artifacts preserve the build output paths (flavor/release/...),
-# so the APKs land in nested directories under apks/ -- find, not glob.
-# NOT a `while read` loop over a pipe: adb commands inside the loop
-# body CONSUME the loop's stdin (the remaining APK list), so read hits
-# EOF after the first iteration and the loop ends as a false green --
-# exactly the bug that left the TERMUX flavor (the one the Owner
-# actually uses) silently unlaunched in the first version of this
-# gate. A for-loop over the pre-collected list cannot lose input.
 found="$(find apks -name '*.apk' -type f | sort)"
 [ -n "${found}" ] || { echo "::error::no APK artifacts to test"; exit 1; }
 apk_count="$(printf '%s\n' "${found}" | wc -l)"
@@ -40,55 +21,194 @@ echo "testing ${apk_count} APK artifact(s)"
 [ "${apk_count}" -ge 4 ] \
   || echo "::warning::fewer than 4 APK artifacts found; expected 4 (2 flavors x 2 ABIs)"
 
-# The launcher activity is the merged manifest's single MAIN/LAUNCHER
-# entry: GNU Emacs' EmacsActivity (Emacshell's own manifest moves every
-# Termux launcher filter off it; see emacs/src/main/AndroidManifest.xml
-# in the Emacshell tree).
+AAPT2="${ANDROID_HOME}/build-tools/35.0.0/aapt2"
 LAUNCHER_ACTIVITY="org.gnu.emacs.EmacsActivity"
 
-# How long a freshly started app has to prove it is alive (the first
-# frame under ARM translation is slow), and how long to keep
-# watching the WHOLE first boot afterwards.  The first boot does the
-# bootstrap extraction (a minute+ under translation), then the full
-# native Emacs start, then site-start.el loads the bundled config
-# fleet (khalidmacs: barebones + common + pkgs).  A crash anywhere in
-# that sequence is "crashes at launch" to the Owner -- so the gate
-# must poll the process through the ENTIRE window, not just 30s of
-# it, and only then judge (run 46303007724 proved 30s green while
-# the real device died later in startup).
-GRACE_SECS=90
-WATCH_SECS=180
+COLD_WAIT_SECS=240
+COLD_SETTLE_SECS=45
+WARM_WAIT_SECS=90
+WARM_SETTLE_SECS=30
 
+check_no_crashes() {
+  local logfile="$1"
+  local pkg="$2"
+  if grep -q 'FATAL EXCEPTION' "${logfile}"; then
+    echo "::error::FATAL EXCEPTION during run of ${pkg}; crash excerpt:"
+    grep -A 25 'FATAL EXCEPTION' "${logfile}" | head -40 | sed 's/^/logcat: /' || true
+    return 1
+  fi
+  if grep -q "Fatal signal.*(${pkg})" "${logfile}"; then
+    echo "::error::native fatal signal for ${pkg}; excerpt:"
+    grep -B 3 -A 25 "Fatal signal.*(${pkg})" "${logfile}" | head -40 | sed 's/^/logcat: /' || true
+    return 1
+  fi
+  if grep -q "ANR in ${pkg}" "${logfile}"; then
+    echo "::error::ANR detected for ${pkg}; excerpt:"
+    grep -A 20 "ANR in ${pkg}" "${logfile}" | head -30 | sed 's/^/logcat: /' || true
+    return 1
+  fi
+  return 0
+}
+
+verify_startup_marker() {
+  local logfile="$1"
+  local pkg="$2"
+  local line
+  line="$(grep 'KHALIDMACS_STARTUP_OK' "${logfile}" | tail -n1 | tr -d '\r' || true)"
+  [ -n "${line}" ] || {
+    echo "::error::missing KHALIDMACS_STARTUP_OK readiness line for ${pkg}"
+    return 1
+  }
+  echo "readiness marker (${pkg}): ${line}"
+  printf '%s\n' "${line}" | grep -q 'frame=gui' || {
+    echo "::error::${pkg} did not start a GUI frame (${line})"
+    return 1
+  }
+  printf '%s\n' "${line}" | grep -q 'error=none' || {
+    echo "::error::${pkg} reported Lisp startup error (${line})"
+    return 1
+  }
+  if printf '%s\n' "${line}" | grep -qE 'buffer=(\*Backtrace\*|\*Warnings\*|none)( |$)'; then
+    echo "::error::${pkg} landed in unexpected buffer (${line})"
+    return 1
+  fi
+  return 0
+}
+
+verify_window_and_service() {
+  local pkg="$1"
+  local tag="$2"
+  local phase="$3"
+  local dump_file="dumpsys-${tag}-${phase}.txt"
+  local ui_file="ui-${tag}-${phase}.xml"
+
+  {
+    echo "=== dumpsys activity services ${pkg} ==="
+    adb shell dumpsys activity services "${pkg}" 2>&1 || true
+    echo "=== dumpsys window displays ==="
+    adb shell dumpsys window displays 2>&1 | grep -E 'mCurrentFocus|mFocusedApp|mHoldScreenWindow' || true
+    echo "=== dumpsys activity activities ==="
+    adb shell dumpsys activity activities 2>&1 | grep -E 'ResumedActivity|topResumedActivity|mFocusedApp' || true
+  } > "${dump_file}"
+
+  grep -qE "ServiceRecord\{.*${pkg}/org\.gnu\.emacs\.EmacsService" "${dump_file}" || {
+    echo "::error::EmacsService not active for ${pkg} (${phase}); see ${dump_file}"
+    cat "${dump_file}"
+    return 1
+  }
+
+  if grep -qiE 'Application Not Responding|has stopped|keeps stopping|isn.t responding' "${dump_file}"; then
+    echo "::error::system crash/ANR dialog detected in ${dump_file}"
+    cat "${dump_file}"
+    return 1
+  fi
+
+  if ! grep -qE "(mCurrentFocus|mFocusedApp|topResumedActivity|ResumedActivity).*${pkg}/org\.gnu\.emacs\.EmacsActivity" "${dump_file}"; then
+    echo "::error::EmacsActivity is not top/focused window for ${pkg} (${phase}); see ${dump_file}"
+    cat "${dump_file}"
+    return 1
+  fi
+
+  # Best-effort UI hierarchy dump (cursor blink can occasionally delay UiAutomation idle,
+  # so retry once; whenever captured, assert our package is displayed without system dialogs).
+  adb shell rm -f /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+  if ! adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; then
+    sleep 2
+    adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1 || true
+  fi
+  if adb pull /data/local/tmp/ui.xml "${ui_file}" >/dev/null 2>&1; then
+    if grep -qiE 'keeps stopping|isn.t responding|Close app' "${ui_file}"; then
+      echo "::error::UI hierarchy shows crash/ANR dialog (${ui_file})"
+      cat "${ui_file}"
+      return 1
+    fi
+    if ! grep -q "package=\"${pkg}\"" "${ui_file}"; then
+      echo "::error::UI hierarchy does not belong to ${pkg} (${ui_file})"
+      cat "${ui_file}"
+      return 1
+    fi
+    echo "UI hierarchy verified (${ui_file}): ${pkg} window visible"
+  else
+    echo "note: uiautomator dump skipped due to busy draw loop; dumpsys confirmed EmacsActivity focus"
+  fi
+  return 0
+}
+
+watch_pid_stable() {
+  local pkg="$1"
+  local expected_pid="$2"
+  local secs="$3"
+  local logfile="$4"
+  local elapsed=0
+  while [ "${elapsed}" -lt "${secs}" ]; do
+    sleep 10
+    elapsed=$((elapsed + 10))
+    adb logcat -d > "${logfile}" 2>/dev/null || true
+    check_no_crashes "${logfile}" "${pkg}" || return 1
+    local cur_pid
+    cur_pid="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
+    if [ -z "${cur_pid}" ]; then
+      echo "::error::${pkg} died during ${secs}s stability watch (expected pid ${expected_pid})"
+      return 1
+    fi
+    if [ "${cur_pid}" != "${expected_pid}" ]; then
+      echo "::error::${pkg} restarted unexpectedly during stability watch (was ${expected_pid}, now ${cur_pid})"
+      return 1
+    fi
+  done
+  return 0
+}
+
+apk_idx=0
 for apk in ${found}; do
+  apk_idx=$((apk_idx + 1))
   case "${apk}" in
     *termux*) pkg=tech.khalidrafi.khalidmacs.termux; flavor=termux ;;
     *distro*) pkg=tech.khalidrafi.khalidmacs.distro; flavor=distro ;;
     *) echo "::error::unrecognized artifact ${apk}"; exit 1 ;;
   esac
-  # label + package checks on the host (dumpsys prints no labels;
-  # aapt2's badging output spacing is not stable across versions, so
-  # match loosely and show the badging head when it fails)
-  badging="$("${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump badging "${apk}")"
+
+  badging="$("${AAPT2}" dump badging "${apk}")"
   printf '%s\n' "${badging}" | grep -q "^package: name='${pkg}'" \
-    || { printf '%s\n' "${badging}" | head -3 \
-         | sed 's/^/badging: /'; echo "::error::badging package is not ${pkg}"; exit 1; }
+    || { printf '%s\n' "${badging}" | head -3 | sed 's/^/badging: /'; echo "::error::badging package is not ${pkg}"; exit 1; }
   printf '%s\n' "${badging}" | grep -q 'application-label.*Khalidmacs' \
-    || { printf '%s\n' "${badging}" | grep application-label \
-         | sed 's/^/badging: /'; echo "::error::the application label is not Khalidmacs-branded"; exit 1; }
-  # ONE STORAGE ROOT PER APP (Owner report 2026-11-30: "the storage
-  # appears twice.  Emacshell and Khalidmacs storage are duplicated"):
-  # the merged app must expose exactly ONE documents provider -- two
-  # exported DOCUMENTS_PROVIDERs show the storage twice in the system
-  # Files app.  Assert it on the built artifact so a manifest regression
-  # can never ship quietly.  (aapt2 is NOT aapt: 'dump xmltree' takes
-  # the manifest as --file, not as a trailing positional -- run
-  # 46374469325 printed the usage text instead, grep counted 0, and the
-  # gate failed every APK before installing anything.)
-  docs_roots="$("${ANDROID_HOME}/build-tools/35.0.0/aapt2" dump xmltree --file AndroidManifest.xml "${apk}" \
-    | grep -c 'android.content.action.DOCUMENTS_PROVIDER' || true)"
+    || { printf '%s\n' "${badging}" | grep application-label | sed 's/^/badging: /'; echo "::error::the application label is not Khalidmacs-branded"; exit 1; }
+
+  sdk_ver="$(printf '%s\n' "${badging}" | sed -n "s/^.*sdkVersion:'\([^']*\)'.*/\1/p" | head -n1 || true)"
+  sdk_ver="${sdk_ver:-unknown}"
+  tag="${flavor}-sdk${sdk_ver}-${apk_idx}"
+  cold_log="launch-${tag}-cold.log"
+  warm_log="launch-${tag}-warm.log"
+
+  xmltree="$("${AAPT2}" dump xmltree --file AndroidManifest.xml "${apk}")"
+  docs_roots="$(printf '%s\n' "${xmltree}" | grep -c 'android.content.action.DOCUMENTS_PROVIDER' || true)"
   [ "${docs_roots}" -eq 1 ] \
-    || { echo "::error::expected exactly ONE documents provider (one storage root per app), found ${docs_roots} in ${apk}"; exit 1; }
-  echo "storage root check OK: exactly one documents provider in ${apk}"
+    || { echo "::error::expected exactly ONE documents provider, found ${docs_roots} in ${apk}"; exit 1; }
+
+  printf '%s\n' "${xmltree}" | python3 -c '
+import re, sys
+lines = sys.stdin.read().splitlines()
+for i, line in enumerate(lines):
+    if "org.gnu.emacs.EmacsActivity" in line and ":name" in line:
+        act_indent = 0
+        for k in range(i, -1, -1):
+            m = re.match(r"^(\s*)E: activity\b", lines[k])
+            if m:
+                act_indent = len(m.group(1))
+                break
+        block = []
+        for j in range(i, len(lines)):
+            m2 = re.match(r"^(\s*)E: ", lines[j])
+            if m2 and len(m2.group(1)) <= act_indent and j > i:
+                break
+            block.append(lines[j])
+        joined = "\n".join(block)
+        if "hardwareAccelerated" in joined and "=false" in joined:
+            sys.exit(0)
+        sys.exit(1)
+sys.exit(1)
+' || { echo "::error::EmacsActivity in ${apk} is missing android:hardwareAccelerated=\"false\""; exit 1; }
+
   adb uninstall "${pkg}" >/dev/null 2>&1 || true
   adb install "${apk}"
   adb shell pm list packages | grep -q "${pkg}\$"
@@ -97,59 +217,99 @@ for apk in ${found}; do
   else
     echo "::warning::no autofill service component in ${apk} (build without the autofill flag?)"
   fi
-  echo "INSTALL OK: ${apk}"
+  echo "INSTALL OK: ${apk} (tag ${tag})"
 
-  # --- LAUNCH gate: start the app and demand the process survive ------
-  # Logcat is cleared first so the crash scan below sees only this
-  # launch, not the install noise before it.
+  # --- PHASE 1: Cold first boot + bootstrap + Emacs GUI buffer ready ---
   adb logcat -c 2>/dev/null || true
   adb shell am start -W -n "${pkg}/${LAUNCHER_ACTIVITY}"
-  deadline=$(( $(date +%s) + GRACE_SECS ))
-  pid=""
+
+  deadline=$(( $(date +%s) + COLD_WAIT_SECS ))
+  cold_pid=""
+  seen_pid=""
+  cold_ready=0
   while [ "$(date +%s)" -lt "${deadline}" ]; do
-    pid="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
-    [ -n "${pid}" ] && break
+    adb logcat -d > "${cold_log}" 2>/dev/null || true
+    check_no_crashes "${cold_log}" "${pkg}" || exit 1
+    cold_pid="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
+    if [ -n "${cold_pid}" ]; then
+      seen_pid="${cold_pid}"
+    elif [ -n "${seen_pid}" ]; then
+      echo "::error::${pkg} died during cold boot (started as pid ${seen_pid})"
+      exit 1
+    fi
+    if [ -n "${cold_pid}" ] \
+       && grep -q 'Bootstrap packages installed successfully' "${cold_log}" \
+       && grep -q 'KHALIDMACS_STARTUP_OK' "${cold_log}"; then
+      cold_ready=1
+      break
+    fi
     sleep 5
   done
-  [ -n "${pid}" ] || { adb logcat -d > "launch-${flavor}.log" 2>/dev/null || true
-    echo "::error::${pkg} never showed a live process within ${GRACE_SECS}s of launch (crashed at launch?)"; exit 1; }
 
-  # Keep watching the WHOLE first boot: a crash can strike minutes
-  # into startup -- native init, the bootstrap kick-off, or the
-  # bundled Elisp config loading inside Emacs.  Poll the process
-  # every 10s; any death inside the window fails the gate.
-  deadline=$(( $(date +%s) + WATCH_SECS ))
+  [ "${cold_ready}" -eq 1 ] || {
+    adb logcat -d > "${cold_log}" 2>/dev/null || true
+    echo "::error::${pkg} failed to reach Emacs GUI ready state within ${COLD_WAIT_SECS}s on cold boot"
+    tail -n 60 "${cold_log}" || true
+    exit 1
+  }
+
+  verify_startup_marker "${cold_log}" "${pkg}" || exit 1
+  if [ "${flavor}" = "distro" ]; then
+    if grep -qE 'DistroRootfsStager.*(FileNotFoundException|Failed to stage)' "${cold_log}"; then
+      echo "::error::DistroRootfsStager failed during cold boot of ${pkg}"
+      grep -C 3 'DistroRootfsStager' "${cold_log}" || true
+      exit 1
+    fi
+  fi
+
+  # Send spacebar into the live Emacs buffer, then verify GUI window + service + stability.
+  adb shell input keyevent 62 >/dev/null 2>&1 || true
+  watch_pid_stable "${pkg}" "${cold_pid}" "${COLD_SETTLE_SECS}" "${cold_log}" || exit 1
+  verify_window_and_service "${pkg}" "${tag}" "cold" || exit 1
+  echo "COLD LAUNCH OK: ${apk} (pid ${cold_pid} stayed alive and focused)"
+
+  # --- PHASE 2: Warm second launch (existing files/ + usr/) ---
+  adb shell am force-stop "${pkg}" || true
+  sleep 3
+  adb logcat -c 2>/dev/null || true
+  adb shell am start -W -n "${pkg}/${LAUNCHER_ACTIVITY}"
+
+  deadline=$(( $(date +%s) + WARM_WAIT_SECS ))
+  warm_pid=""
+  warm_seen=""
+  warm_ready=0
   while [ "$(date +%s)" -lt "${deadline}" ]; do
-    sleep 10
-    pid2="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
-    [ -n "${pid2}" ] \
-      || { adb logcat -d > "launch-${flavor}.log" 2>/dev/null || true
-           echo "::error::${pkg} process died during the ${WATCH_SECS}s first-boot watch (started as pid ${pid}); see the launch logcat artifact"
-           exit 1; }
+    adb logcat -d > "${warm_log}" 2>/dev/null || true
+    check_no_crashes "${warm_log}" "${pkg}" || exit 1
+    warm_pid="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
+    if [ -n "${warm_pid}" ]; then
+      warm_seen="${warm_pid}"
+    elif [ -n "${warm_seen}" ]; then
+      echo "::error::${pkg} died during warm launch (started as pid ${warm_seen})"
+      exit 1
+    fi
+    if [ -n "${warm_pid}" ] && grep -q 'KHALIDMACS_STARTUP_OK' "${warm_log}"; then
+      warm_ready=1
+      break
+    fi
+    sleep 3
   done
-  pid2="$(adb shell pidof "${pkg}" | tr -d '\r' || true)"
-  adb logcat -d > "launch-${flavor}.log" 2>/dev/null || true
-  [ -n "${pid2}" ] || { echo "::error::${pkg} process died at the end of the first-boot watch (pid was ${pid}); see the launch logcat artifact"; exit 1; }
 
-  # Java + native crash markers, this package only.  The fatal-signal
-  # scan matches the process NAME, not the pid (pid reuse under
-  # translation is rare but the name is unambiguous).
-  if grep -q 'FATAL EXCEPTION' "launch-${flavor}.log"; then
-    echo "::error::FATAL EXCEPTION during the launch of ${pkg}; crash excerpt follows"
-    grep -A 25 'FATAL EXCEPTION' "launch-${flavor}.log" | head -40 \
-      | sed 's/^/logcat: /' || true
+  [ "${warm_ready}" -eq 1 ] || {
+    adb logcat -d > "${warm_log}" 2>/dev/null || true
+    echo "::error::${pkg} failed to reach Emacs GUI ready state within ${WARM_WAIT_SECS}s on warm launch"
+    tail -n 60 "${warm_log}" || true
     exit 1
-  fi
-  if grep -q "Fatal signal.*(${pkg})" "launch-${flavor}.log"; then
-    echo "::error::native fatal signal during the launch of ${pkg}; see the launch logcat artifact"
-    exit 1
-  fi
+  }
 
-  # Stop the app between flavors so the next launch is a real
-  # cold start, and the next APK's first-launch bootstrap runs.
+  verify_startup_marker "${warm_log}" "${pkg}" || exit 1
+  adb shell input keyevent 62 >/dev/null 2>&1 || true
+  watch_pid_stable "${pkg}" "${warm_pid}" "${WARM_SETTLE_SECS}" "${warm_log}" || exit 1
+  verify_window_and_service "${pkg}" "${tag}" "warm" || exit 1
+  echo "WARM LAUNCH OK: ${apk} (pid ${warm_pid} stayed alive and focused)"
+
   adb shell am force-stop "${pkg}" || true
   adb uninstall "${pkg}" || true
-  echo "LAUNCH OK: ${apk} (pid ${pid} alive through the full ${WATCH_SECS}s first boot)"
 done
 
-echo "install-smoke: every produced APK installed AND launched; all processes survived"
+echo "install-smoke: every produced APK passed cold & warm GUI buffer launch verification"
