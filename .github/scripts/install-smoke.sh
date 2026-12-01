@@ -84,6 +84,31 @@ verify_startup_marker() {
   return 0
 }
 
+# Best-effort NATIVE backtrace of the app process, for the failure
+# class where the process lives but never reaches the startup marker
+# (run 46635327968: bootstrap installed, dump loaded, fonts
+# enumerated, then the Emacs main thread went silent for 300+s -- no
+# crash, no ANR, nothing to grep).  debuggerd names the exact native
+# frames the Emacs thread is stuck in.  The github emulator images
+# are google_apis builds, so adb root works; every step is best-effort
+# so a non-rootable image never masks the original failure.
+dump_native_backtrace() {
+  local pkg="$1"
+  local pid="$2"
+  local out="backtrace-${pkg}.txt"
+  adb root >/dev/null 2>&1 || true
+  sleep 3
+  adb wait-for-device >/dev/null 2>&1 || true
+  adb shell debuggerd -b "${pid}" > "${out}" 2>&1 || true
+  if [ -s "${out}" ]; then
+    echo "--- native backtraces (${pkg} pid ${pid}) ---"
+    cat "${out}"
+  else
+    echo "--- native backtrace unavailable (non-rootable image?) for ${pkg} pid ${pid} ---"
+    rm -f "${out}"
+  fi
+}
+
 verify_window_and_service() {
   local pkg="$1"
   local tag="$2"
@@ -262,12 +287,15 @@ sys.exit(1)
   [ "${cold_ready}" -eq 1 ] || {
     adb logcat -d > "${cold_log}" 2>/dev/null || true
     echo "::error::${pkg} failed to reach Emacs GUI ready state within ${COLD_WAIT_SECS}s on cold boot"
-    # Diagnosable timeout: what the Emacs thread last did, and where
-    # the (async) distro rootfs staging stands.
+    # Diagnosable timeout: what the Emacs thread last did, where the
+    # (async) distro rootfs staging stands, and the native frames the
+    # Emacs thread is stuck in (run 46635327968 was silent for 300+s
+    # with nothing to grep).
     echo "--- last android_run_debug_thread lines ---"
     grep 'android_run_debug_thread' "${cold_log}" | tail -n 5 | sed 's/^/logcat: /' || true
     echo "--- rootfs staging lines ---"
     grep 'EmacshellRootfs' "${cold_log}" | tail -n 5 | sed 's/^/logcat: /' || true
+    [ -n "${cold_pid}" ] && dump_native_backtrace "${pkg}" "${cold_pid}"
     tail -n 60 "${cold_log}" || true
     exit 1
   }
@@ -319,6 +347,7 @@ sys.exit(1)
   [ "${warm_ready}" -eq 1 ] || {
     adb logcat -d > "${warm_log}" 2>/dev/null || true
     echo "::error::${pkg} failed to reach Emacs GUI ready state within ${WARM_WAIT_SECS}s on warm launch"
+    [ -n "${warm_pid}" ] && dump_native_backtrace "${pkg}" "${warm_pid}"
     tail -n 60 "${warm_log}" || true
     exit 1
   }
