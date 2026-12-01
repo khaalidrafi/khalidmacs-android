@@ -334,3 +334,23 @@ Each item names the file, what to look at, and why it matters.
    Gates: org-activity CI green on emacs 30.1 (byte-compile with
    warnings-as-errors + ERT) on both commits; this sandbox has no
    emacs binary, so the config diff was checked by inspection.
+
+* DONE branches resolved onto ai/main (2026-12-01)
+
+Owner order (Discord, 2026-12-01): pull latest, resolve all
+branches.  Gemini's launch-crash fix (af0c43e) landed on
+ai/khalidmacs while the GLM seat was over limit; the smoke budgets
+were recalibrated (9d71ff4) and the 0.1.4 train cut (7787ee5).
+
+The old config-repo branch ai/main (former ~/.emacs.d.android, an
+unrelated root: personal/, HUMANS.md, README.org, ci.yml) merged
+onto the tip of that work (097d8ce): the ai/khalidmacs init.el /
+early-init.el win (the 0.1.4 deferred-startup bundle), AI-REVIEW is
+the union of both trees, the release whitelist .gitignore covers
+the merged-in files.  apply.sh bundles its five fixed files only,
+so the APK content is unchanged by the merge.
+
+ai/khalidmacs fast-forwards to the same tip (it stays the release
+lane: pushes matching the paths filter run the FULL train); the
+merged ai/launch-smoke--gf_z.ai branch is deleted.  One history,
+one tip: ai/main for landing, ai/khalidmacs for release runs.
