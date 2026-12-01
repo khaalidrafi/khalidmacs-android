@@ -441,3 +441,20 @@ the emulator shebang workaround.  The pin here moved to 5f87de5;
 pushing ai/khalidmacs (fast-forwarded to this ai/main tip) runs the
 full train.  v0.1.4 is cut from that run when its launch gate is
 green.
+
+* DONE retrain 3: the first failed at MY template escape; re-pinned to the fix (2026-12-01)
+
+Retrain 2 (46692594058) died at the termux-tools package build
+inside docker: 'fresh_ua: unbound variable' at build.sh line 79 --
+the fresh-ETag block I added to the pkg wrapper template in
+build-bootstrap.sh used unescaped $-references, and the template
+rides an UNQUOTED heredoc, so build.sh expanded them while WRITING
+the wrapper.  Fixed in emacshell 482c572 (every runtime dollar
+escaped; the python-raw-string -> heredoc -> pkg chain verified by
+local simulation); pin moved 5f87de5 -> 482c572, train re-run.
+Separate finding on the emacshell emulator lane (twice now, 174d6ee
++ rerun): after the smoke suite passes and prints the marker, the
+process dies in FORTIFY 'pthread_mutex_lock called on a destroyed
+mutex' in the FeatureBridge thread during activity teardown between
+the two test classes -- an instrumented-lane teardown race, open
+follow-up, not a launch-gate issue.
