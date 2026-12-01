@@ -1,0 +1,493 @@
+# khalidmacs -- build the Khalidmacs Android app, ENTIRELY in its own repo.
+#
+# khalidmacs-android is configuration for Emacshell and the builder of
+# the app Khalidmacs (Owner order 2026-11-29).  NOTHING about
+# khalidmacs is built or published by Emacshell (Owner order
+# 2026-11-30: "Nothing about khalidmacs belongs to Emacshell"): this
+# workflow checks out the pinned Emacshell tree
+# (app/pins/emacshell.txt), applies the Khalidmacs overlay
+# (app/apply.sh: branding + the .emacs.d bundle), builds its OWN
+# khalidmacs-prefixed bootstraps with Emacshell's build system
+# (scripts/build-bootstrap.sh --app-id tech.khalidrafi.khalidmacs.*)
+# and assembles the APKs, including any feature flags (default:
+# autofill).
+#
+# The apt repository for Khalidmacs devices is published HERE, on
+# THIS repo's own releases (khalidmacs-packages[-distro]-v1): the
+# app's sources.list points at khaalidrafi/khalidmacs-android
+# (TermuxInstaller.getEmacshellRepoBase/getEmacshellRepoTag derive it
+# from the applicationId), never at Emacshell's releases.
+#
+# Artifacts are UNSIGNED unless the EMACSHELL_KEYSTORE_B64 /
+# EMACSHELL_KEYSTORE_PASSWORD secrets are configured on this repo
+# (same convention as Emacshell's own build; re-sign locally with
+# apksigner if they are not).
+name: khalidmacs
+
+on:
+  workflow_dispatch:
+    inputs:
+      emacshell_ref:
+        description: 'Emacshell commit to build from (default: the pin in app/pins/emacshell.txt)'
+        required: false
+        default: ''
+      emacs_features:
+        description: 'Emacshell feature flags (-Pemacs.features=...), e.g. autofill'
+        required: false
+        default: 'autofill'
+  push:
+    branches: [ai/khalidmacs, main]
+    paths: ['*.el', app/**, tests/**, .github/scripts/**, .github/workflows/khalidmacs.yml]
+
+permissions:
+  contents: write
+
+env:
+  GNU_MIRROR: https://mirrors.kernel.org/gnu/emacs/android
+  MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+
+jobs:
+  check:
+    name: Elisp & overlay checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Emacs (nox) for batch checks
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq emacs-nox >/dev/null
+      - name: Run check.sh
+        run: bash tests/check.sh
+
+  # --- bootstrap + apt repository ---------------------------------------
+  # Owner order 2026-11-30: every binary in the bootstrap carries
+  # /data/data/<applicationId>/files/usr baked into itself (ELF
+  # DT_RUNPATH, absolute symlinks), so the khalidmacs app
+  # (tech.khalidrafi.khalidmacs.*) must embed a KHALIDMACS-prefixed
+  # bootstrap -- built HERE, by khalidmacs's own CI, from the pinned
+  # Emacshell tree (the v0.1.x releases reused the emacshell-base zip
+  # from Emacshell's releases and the whole prefix was dead on
+  # device).  The same build produces the deb closure, which becomes
+  # this repo's own apt repository on its own releases.
+  bootstrap:
+    name: bootstrap + apt repo (${{ matrix.flavor }})
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [termux, distro]
+    env:
+      FLAVOR: ${{ matrix.flavor }}
+      APP_ID: tech.khalidrafi.khalidmacs.${{ matrix.flavor }}
+      EMACSHELL_REF: ${{ inputs.emacshell_ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out Emacshell at the pin
+        run: |
+          set -euxo pipefail
+          pin_commit="$(sed -n 's/^commit=//p' app/pins/emacshell.txt)"
+          ref="${EMACSHELL_REF:-${pin_commit}}"
+          [ -n "${ref}" ] || { echo "::error::no ref and no pin" >&2; exit 1; }
+          git init emacshell
+          git -C emacshell remote add origin "$(sed -n 's/^repo=//p' app/pins/emacshell.txt)"
+          # The ref may be a short sha (dispatch input); resolve via ls-remote.
+          git -C emacshell fetch --depth 1 origin "${ref}"
+          git -C emacshell checkout FETCH_HEAD
+          echo "Emacshell at: $(git -C emacshell rev-parse HEAD)"
+
+      - name: Build the khalidmacs-prefixed bootstrap (termux-packages Docker)
+        # Same lane and retry policy as Emacshell's packages workflow:
+        # 1-2 h, dies on ANY single transient, so exactly one retry
+        # after a 10-minute cool-down.  Two failures in a row is a
+        # real bug, not a transient.
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          scripts/build-bootstrap.sh "$FLAVOR" --app-id "$APP_ID" || {
+            code=$?
+            echo "::warning::bootstrap build failed (exit $code); one retry in 10 min"
+            sleep 600
+            scripts/build-bootstrap.sh "$FLAVOR" --app-id "$APP_ID"
+          }
+
+      - name: Bootstrap prefix integrity gate
+        # The sha256 pin cannot prove the zip was BUILT for
+        # khalidmacs; the ELF RUNPATH/SYMLINKS walker can (676
+        # violations on the v0.1.2 zip when the gate was written).
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          zip="bootstrap/${FLAVOR}/bootstrap-aarch64.zip"
+          [ -f "$zip" ] || { echo "::error::$zip missing (build step failed?)" >&2; exit 1; }
+          python3 scripts/check-bootstrap-prefix.py "$zip" "$APP_ID"
+
+      - name: Index the apt repository (flat, relative Filenames)
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apt-utils >/dev/null
+          cd emacshell/build/termux-packages/output
+          echo "indexing $(ls -1 *.deb | wc -l) debs"
+          apt-ftparchive packages . > Packages
+          # Filename: must be a bare relative filename (<name>.deb) for a
+          # release-asset flat repo (deb [trusted=yes] <base> ./): apt
+          # appends Filename: to the sources.list base URL, so a full
+          # https:// URL here makes apt request <base>/https://... and 404.
+          sed -i "s|^Filename: \\.\\/|Filename: |" Packages
+          # Epoch fix: apt-ftparchive renders epoch versions with a COLON
+          # (pkg_1:2.3-4.deb) while termux-packages names the artifact
+          # with a DOT (pkg_1.2.3-4.deb); the colon URLs 404.
+          sed -i '/^Filename: /s/_\([0-9]\+\):/_\1./g' Packages
+          if grep -qE '^Filename: (https?://|/|\./)' Packages; then
+            echo "::error::Packages Filename entries must be bare relative filenames"
+            exit 1
+          fi
+          if grep -qE '^Filename: .*:' Packages; then
+            echo "::error::Packages Filename entries must not contain colons (epoch normalization failed)"
+            exit 1
+          fi
+          gzip -k -f -9 Packages
+          apt-ftparchive -o APT::FTPArchive::Release::Origin="khalidmacs" \
+                         -o APT::FTPArchive::Release::Suite="stable" \
+                         -o APT::FTPArchive::Release::Codename="khalidmacs-${FLAVOR}" \
+                         release . > Release
+          grep -c '^Filename: ' Packages
+
+      - name: Publish the apt repository to THIS repo's releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: khaalidrafi/khalidmacs-android
+        run: |
+          set -euxo pipefail
+          # The tag follows the appIdBase exactly like
+          # TermuxInstaller.getEmacshellRepoTag on device
+          # (khalidmacs-packages-v1 / khalidmacs-packages-distro-v1).
+          case "${FLAVOR}" in
+            termux) TAG="khalidmacs-packages-v1" ;;
+            *)       TAG="khalidmacs-packages-${FLAVOR}-v1" ;;
+          esac
+          notes="$(printf 'khalidmacs-packages: the custom-prefix apt repository for the %s flavor of the Khalidmacs app (applicationId %s).\n\nBuilt from the Emacshell tree pinned in app/pins/emacshell.txt with TERMUX_APP__PACKAGE_NAME=%s.\n\nUse on a device (sources.list):\n  deb [trusted=yes] https://github.com/khaalidrafi/khalidmacs-android/releases/download/%s ./\n' "$FLAVOR" "$APP_ID" "$APP_ID" "$TAG")"
+          gh release view "$TAG" --json name >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "$TAG" --notes "$notes"
+          # Index files LAST: the repo only becomes usable when its
+          # Packages index is visible, after every deb has landed.
+          cd emacshell/build/termux-packages/output
+          ls -1 *.deb | xargs -n 25 gh release upload "$TAG" --clobber
+          gh release upload "$TAG" Packages Packages.gz Release --clobber
+          # Convenience: the bootstrap zip of the same build.
+          cd "../../../bootstrap/${FLAVOR}"
+          sha256sum bootstrap-aarch64.zip > bootstrap-aarch64.zip.sha256
+          gh release upload "$TAG" bootstrap-aarch64.zip bootstrap-aarch64.zip.sha256 --clobber || true
+
+      - name: Upload the bootstrap + pin for the APK build
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-${{ matrix.flavor }}
+          path: emacshell/bootstrap/${{ matrix.flavor }}/
+          if-no-files-found: error
+          retention-days: 14
+
+  # --- APK assembly ------------------------------------------------------
+  build:
+    name: khalidmacs (${{ matrix.flavor }}, android${{ matrix.gnu_api == 29 && '10+' || '7-' }})
+    needs: [check, bootstrap]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [termux, distro]
+        gnu_api: [29, 21]
+    env:
+      FLAVOR: ${{ matrix.flavor }}
+      GNU_API: ${{ matrix.gnu_api }}
+      EMACS_FEATURES: ${{ inputs.emacs_features || 'autofill' }}
+      EMACSHELL_REF: ${{ inputs.emacshell_ref }}
+      KHALIDMACS_VERSION: '0.1.4'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Same gap-only SDK setup as Emacshell's build.yml (the hosted
+      # runners ship a preinstalled SDK; setup-android@v3 is broken on
+      # ubuntu-24.04).
+      - name: Install SDK components (preinstalled SDK, gaps only)
+        run: |
+          set -euxo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME}"
+          install=""
+          [ -d "${ANDROID_HOME}/platforms/android-36" ] \
+            || install="${install} platforms;android-36"
+          [ -d "${ANDROID_HOME}/build-tools/35.0.0" ] \
+            || install="${install} build-tools;35.0.0"
+          [ -d "${ANDROID_HOME}/ndk/27.0.12077973" ] \
+            || install="${install} ndk;27.0.12077973"
+          [ -d "${ANDROID_HOME}/platform-tools" ] \
+            || install="${install} platform-tools"
+          if [ -z "${install}" ]; then
+            echo "all pinned SDK components are preinstalled; sdkmanager not needed"
+            exit 0
+          fi
+          echo "missing:${install}"
+          sdkm="$(ls -1 "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1 || true)"
+          if [ -z "${sdkm}" ]; then
+            echo "::error::components missing (${install}) but no sdkmanager under ${ANDROID_HOME}/cmdline-tools"
+            exit 1
+          fi
+          yes | "${sdkm}" --licenses > /dev/null || true
+          # shellcheck disable=SC2086
+          "${sdkm}" --install ${install}
+
+      - name: Check out Emacshell at the pin
+        run: |
+          set -euxo pipefail
+          pin_commit="$(sed -n 's/^commit=//p' app/pins/emacshell.txt)"
+          ref="${EMACSHELL_REF:-${pin_commit}}"
+          [ -n "${ref}" ] || { echo "::error::no ref and no pin" >&2; exit 1; }
+          git init emacshell
+          git -C emacshell remote add origin "$(sed -n 's/^repo=//p' app/pins/emacshell.txt)"
+          git -C emacshell fetch --depth 1 origin "${ref}"
+          git -C emacshell checkout FETCH_HEAD
+          echo "Emacshell at: $(git -C emacshell rev-parse HEAD)"
+
+      - name: Apply the Khalidmacs overlay (branding + .emacs.d)
+        run: bash app/apply.sh emacshell
+
+      - name: Stage the khalidmacs-prefixed bootstrap from this repo's own build
+        # The bootstrap job (this workflow) built it from the SAME
+        # pinned Emacshell tree -- nothing khalidmacs is fetched from
+        # Emacshell's releases (Owner order 2026-11-30).
+        uses: actions/download-artifact@v4
+        with:
+          name: bootstrap-${{ matrix.flavor }}
+          path: emacshell/bootstrap/${{ matrix.flavor }}
+
+      - name: Pin + prefix-gate the staged bootstrap
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          zip="bootstrap/${FLAVOR}/bootstrap-aarch64.zip"
+          sidecar="bootstrap/${FLAVOR}/bootstrap-aarch64.zip.sha256"
+          [ -f "$zip" ] || { echo "::error::$zip missing (bootstrap job failed?)" >&2; exit 1; }
+          [ -f "$sidecar" ] || { echo "::error::$sidecar missing (bootstrap job failed?)" >&2; exit 1; }
+          # Gradle verifies pins PER appIdBase (app/build.gradle,
+          # pins/bootstrap-khalidmacs-<flavor>.sha256) before embedding
+          # the zip; the pin comes from the sidecar of the very zip the
+          # bootstrap job built and gated.  The prefix gate below is
+          # what proves the zip is FOR this applicationId.
+          {
+            echo "# khalidmacs-prefixed bootstrap for flavor ${FLAVOR} (built by THIS repo's CI, run ${GITHUB_RUN_ID})"
+            awk '{print $1}' "$sidecar"
+          } > "pins/bootstrap-khalidmacs-${FLAVOR}.sha256"
+          python3 scripts/check-bootstrap-prefix.py "$zip" "tech.khalidrafi.khalidmacs.${FLAVOR}"
+
+      - name: Verify the GNU Emacs APK signature (supply chain)
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          mkdir -p build/downloads
+          apk="build/downloads/emacs-31.1-${GNU_API}-arm64-v8a.apk"
+          for mirror in "${GNU_MIRROR}" \
+                        https://ftp.gnu.org/gnu/emacs/android; do
+            if curl -fSL --retry 3 --retry-all-errors --retry-delay 5 \
+                 -o "${apk}" "${mirror}/emacs-31.1-${GNU_API}-arm64-v8a.apk"; then break; fi
+          done
+          for mirror in "${GNU_MIRROR}" \
+                        https://ftp.gnu.org/gnu/emacs/android; do
+            if curl -fSL --retry 3 --retry-all-errors --retry-delay 5 \
+                 -o "${apk}.sig" "${mirror}/emacs-31.1-${GNU_API}-arm64-v8a.apk.sig"; then break; fi
+          done
+          if ! gpg --import keys/emacs-release-key.asc; then
+            echo "::warning::committed key failed to import; fetching from ftp.gnu.org"
+            curl -fSL https://ftp.gnu.org/gnu/emacs/emacs-release-key.asc | gpg --import
+          fi
+          gpg --verify "${apk}.sig" "${apk}"
+
+      - name: Stage the distro Alpine rootfs (distro flavor)
+        # Emacshell's own build.yml runs this for the distro flavor;
+        # WITHOUT it the distro APK ships no assets/emacshell/
+        # alpine-rootfs.tar.gz, DistroRootfsStager logs
+        # "FileNotFoundException" on first boot, and proot-distro has
+        # no distro to run (found in run 46302093845's launch logcat).
+        if: matrix.flavor == 'distro'
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          scripts/prepare-distro-rootfs.sh
+
+      - name: Unpack the GNU APK (sha256-pinned)
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          scripts/extract-gnu-apk.sh "${GNU_API}" arm64-v8a
+
+      - name: Assemble the Khalidmacs APK
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          chmod +x gradlew
+          cap="$(printf '%s' "${FLAVOR}" | sed 's/^./\U&/')"
+          FEAT_ARGS=""
+          [ -z "${EMACS_FEATURES}" ] || FEAT_ARGS="-Pemacs.features=${EMACS_FEATURES}"
+          # Branding (Emacshell builder properties, Owner orders
+          # 2026-11-29 + 2026-11-30): the artifact file name is
+          # khalidmacs-*.apk, the app reports Khalidmacs' own version
+          # line, the applicationId is its OWN
+          # (tech.khalidrafi.khalidmacs.*) so the personal app installs
+          # SIDE BY SIDE with the Emacshell apps instead of fighting
+          # over ids/signatures, and the launcher/recents labels are
+          # "Khalidmacs (Termux)"/"Khalidmacs (Distro)" via labelBase
+          # (emacshell 948fe9b: labels are resValue-from-property, so
+          # NOTHING personalized is patched into the tree for branding).
+          # shellcheck disable=SC2086
+          ./gradlew --no-daemon --stacktrace \
+            "-PgnuApkApi=${GNU_API}" ${FEAT_ARGS} \
+            "-Papp.apkBase=khalidmacs" "-Papp.versionName=${KHALIDMACS_VERSION}" \
+            "-Papp.appIdBase=khalidmacs" "-Papp.labelBase=Khalidmacs" \
+            "assemble${cap}Release"
+
+      - name: Sign the APK (or upload unsigned, with a warning)
+        env:
+          EMACSHELL_KEYSTORE_B64: ${{ secrets.EMACSHELL_KEYSTORE_B64 }}
+          EMACSHELL_KEYSTORE_PASSWORD: ${{ secrets.EMACSHELL_KEYSTORE_PASSWORD }}
+        run: |
+          set -euxo pipefail
+          cd emacshell
+          apk="$(ls app/build/outputs/apk/*/*/*.apk | head -n1)"
+          if [ -z "${EMACSHELL_KEYSTORE_B64}" ]; then
+            # NEVER ship an unsigned artifact again: the v0.1.0 release
+            # APKs were unsigned and Android refused them with "App
+            # not installed as package appears to be invalid" (Owner
+            # report 2026-11-30). Without the release keystore the
+            # artifact is signed with an EPHEMERAL CI key instead -- it
+            # INSTALLS (the install-smoke gate proves it), but it can
+            # never upgrade an existing install; configure the secrets
+            # for release-grade artifacts.
+            echo "::warning::EMACSHELL_KEYSTORE_B64 is not configured on khalidmacs-android; signing with an EPHEMERAL CI key (installable, but upgrade-incompatible with the release key)."
+            keytool -genkeypair -keystore /tmp/ci.jks -alias ci \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass ci-key -keypass ci-key \
+              -dname "CN=Khalidmacs CI,O=khaalidrafi,C=US" >/dev/null
+            "${ANDROID_HOME}/build-tools/35.0.0/apksigner" sign \
+              --ks /tmp/ci.jks --ks-pass pass:ci-key "${apk}"
+            rm -f /tmp/ci.jks
+            "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --print-certs "${apk}"
+            exit 0
+          fi
+          printf '%s' "${EMACSHELL_KEYSTORE_B64}" | base64 --decode > /tmp/khalidmacs.jks
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" sign \
+            --ks /tmp/khalidmacs.jks \
+            --ks-pass "pass:${EMACSHELL_KEYSTORE_PASSWORD}" \
+            "${apk}"
+          rm -f /tmp/khalidmacs.jks
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --print-certs "${apk}"
+
+      - name: Upload Khalidmacs APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: khalidmacs-${{ matrix.flavor }}-android${{ matrix.gnu_api == 29 && '10+' || '7-' }}-apk
+          path: emacshell/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # --- APK installation test (Owner order, 2026-11-30) ------------------
+  # "You don't have enough tests for khalidmacs app, and that's why
+  # you missed the installation bug. Please cover APK installation in
+  # your tests." (2026-11-30) The v0.1.0 release APKs were unsigned and
+  # Android refused them with "App not installed as package appears to
+  # be invalid" -- no test ever TRIED to install a built artifact. Then
+  # v0.1.1 installed fine but "Khalidmacs crashes at launch. Bruh,
+  # please test well!" (2026-11-30): no test had ever STARTED the app
+  # either. This job boots a real emulator and, for every produced
+  # APK: installs it, LAUNCHES it, demands the process survive the
+  # first frame with no fatal crash in logcat, and uploads that logcat
+  # either way. Unsigned/wrongly-signed/broken/unlaunchable artifacts
+  # all turn this job red before any release.
+  install-smoke:
+    name: install-smoke (emulator installs AND launches every APK)
+    needs: build
+    runs-on: ubuntu-24.04
+    # Worst case per flavor: cold wait (termux 300s / distro 600s --
+    # the Alpine rootfs staging under emulator ARM translation is
+    # slow) + settle 45s + warm 90s + settle 30s, x 4 APKs, plus
+    # emulator boot and installs.
+    timeout-minutes: 90
+    steps:
+      - name: Enable KVM (runner user -> kvm group perms)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install SDK components (preinstalled SDK, gaps only)
+        run: |
+          set -euxo pipefail
+          install=""
+          [ -d "${ANDROID_HOME}/platforms/android-35" ] \
+            || install="${install} platforms;android-35"
+          [ -d "${ANDROID_HOME}/build-tools/35.0.0" ] \
+            || install="${install} build-tools;35.0.0"
+          [ -d "${ANDROID_HOME}/platform-tools" ] \
+            || install="${install} platform-tools"
+          if [ -z "${install}" ]; then
+            echo "all pinned SDK components are preinstalled; sdkmanager not needed"
+            exit 0
+          fi
+          sdkm="$(ls -1 "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1 || true)"
+          [ -n "${sdkm}" ] || { echo "::error::no sdkmanager"; exit 1; }
+          yes | "${sdkm}" --licenses > /dev/null || true
+          # shellcheck disable=SC2086
+          "${sdkm}" --install ${install}
+
+      - uses: actions/checkout@v4
+
+      - name: Download all built APKs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: khalidmacs-*-apk
+          path: apks
+          merge-multiple: true
+
+      - name: Install every APK on the emulator and assert the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          # Same KVM + ABI-translation config as Emacshell's emulator
+          # lane (its issue #458 notes document this as THE way to run
+          # arm64-only APKs on hosted Linux runners).
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: false
+          disable-animations: true
+          emulator-options: >-
+            -no-snapshot-load -no-snapshot-save -no-window
+            -gpu swiftshader_indirect -noaudio -no-boot-anim
+            -camera-back none -camera-front none -feature -Vulkan
+          script: bash .github/scripts/install-smoke.sh
+
+      # The launch gate writes launch-<flavor>.log next to the runner's
+      # cwd; upload it on success AND failure -- a green launch still
+      # wants readable evidence, and a red one is undiagnosable without
+      # the crash logcat (the 2026-11-30 crash-at-launch report).
+      - name: Upload the launch logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: khalidmacs-launch-logcat-${{ github.run_id }}
+          path: |
+            launch-*.log
+            dumpsys-*.txt
+            ui-*.xml
+          if-no-files-found: ignore
+          retention-days: 14

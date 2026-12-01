@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# apply.sh -- produce the Khalidmacs app tree from Emacshell.
+#
+# khalidmacs-android is CONFIGURATION FOR EMACSHELL and the builder of
+# the Android app Khalidmacs (Owner order 2026-11-29): it takes the
+# pinned Emacshell tree and patches it for the branding and
+# personalization of Khalidmacs:
+#
+#   1. BRANDING: the app labels come from the -Papp.labelBase Gradle
+#      property, passed by this repo's workflow as
+#      -Papp.labelBase=Khalidmacs ("Khalidmacs (Termux)" /
+#      "Khalidmacs (Distro)" -- distinguishable side by side); the
+#      autofill service label is rebranded here (see below).  No
+#      emacshell file is patched for the app labels.
+#   2. .emacs.d BUNDLE: this repo's config files (barebones.el,
+#      khalid-common.el, khalidmacs-pkgs.el, khalid-shared.el) become
+#      the `khalidmacs' site-lisp package inside the APK (Emacshell's
+#      dynamic discovery installs every directory under assets/
+#      emacshell/ to ~/.emacs.d/site-lisp/<name>/ and puts it on
+#      EMACSLOADPATH), and Emacshell's site-start.el additionally
+#      loads the config for every INTERACTIVE Emacs -- so the personal
+#      config reaches even installs whose first-boot init.el predates
+#      it.  app/khalidmacs.el defers config application until
+#      `window-setup-hook' so it runs after GUI frame creation.
+#   3. RELEASE RENDERING STABILITY: EmacsSurfaceView renders into its own
+#      software ARGB_8888 Bitmap.  Setting android:hardwareAccelerated="false"
+#      on EmacsActivity in emacs/src/main/AndroidManifest.xml avoids HWUI
+#      GPU texture bloat/reclaim OOMs and hwuiTask crashes in release
+#      builds as well as debug builds.
+#
+# Every patch below fails LOUDLY when the pinned tree drifts -- a
+# silent miss would ship an unbranded or unconfigured app.
+#
+# Usage: app/apply.sh <emacshell-dir>   (run from the repo root)
+set -euo pipefail
+
+[ $# -eq 1 ] || { echo "usage: app/apply.sh <emacshell-dir>" >&2; exit 2; }
+ES="$1"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+[ -f "${ES}/app/build.gradle" ] || {
+    echo "error: ${ES} does not look like the Emacshell tree" >&2; exit 1; }
+
+# ---------------------------------------------------------------- branding
+if grep -q 'name="application_name"' \
+      "${ES}/app/src/main/res/values/strings.xml" 2>/dev/null; then
+    echo "error: branding drift: emacshell's main strings.xml defines application_name again (should be resValue-only from -Papp.labelBase)" >&2; exit 1; fi
+grep -q "resValue 'string', 'application_name', \"\${labelBase} (Termux)\"" \
+    "${ES}/app/build.gradle" || {
+    echo "error: branding drift: app/build.gradle no longer derives the flavor labels from -Papp.labelBase (re-derive the overlay)" >&2; exit 1; }
+
+# --------------------------------------------------- software rendering flag
+emacs_manifest="${ES}/emacs/src/main/AndroidManifest.xml"
+[ -f "${emacs_manifest}" ] || {
+    echo "error: ${emacs_manifest} missing (Emacshell layout drift?)" >&2; exit 1; }
+python3 - "${emacs_manifest}" <<'PY'
+import pathlib, sys
+
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+marker = 'android:name="org.gnu.emacs.EmacsActivity"'
+idx = text.find(marker)
+if idx == -1:
+    sys.exit(f"error: {marker} not found in {p}")
+tag_start = text.rfind("<activity", 0, idx)
+tag_end = text.find(">", idx)
+if tag_start == -1 or tag_end == -1:
+    sys.exit(f"error: malformed <activity> block for EmacsActivity in {p}")
+attrs = text[tag_start:tag_end]
+if 'android:hardwareAccelerated="true"' in attrs:
+    sys.exit(f"error: EmacsActivity explicitly sets hardwareAccelerated=true in {p}")
+if 'android:hardwareAccelerated="false"' not in attrs:
+    updated = text[:idx + len(marker)] + '\n            android:hardwareAccelerated="false"' + text[idx + len(marker):]
+    p.write_text(updated, encoding="utf-8")
+    text = updated
+idx = text.find(marker)
+tag_start = text.rfind("<activity", 0, idx)
+tag_end = text.find(">", idx)
+if 'android:hardwareAccelerated="false"' not in text[tag_start:tag_end]:
+    sys.exit(f"error: failed to verify android:hardwareAccelerated=\"false\" on EmacsActivity in {p}")
+PY
+
+# ------------------------------------------------------------ .emacs.d bundle
+site_lisp="${ES}/app/src/emacshell/assets/emacshell/khalidmacs"
+mkdir -p "${site_lisp}"
+
+for f in barebones.el khalid-common.el khalidmacs-pkgs.el khalid-shared.el; do
+    [ -f "${HERE}/${f}" ] || { echo "error: ${f} missing from the khalidmacs-android repo root" >&2; exit 1; }
+    cp "${HERE}/${f}" "${site_lisp}/${f}"
+done
+
+grep -q 'file-name-directory (or load-file-name buffer-file-name)' \
+    "${site_lisp}/khalid-common.el" || {
+    echo "error: khalid-common.el no longer loads barebones dir-relatively (drift)" >&2; exit 1; }
+if grep -qE ':vc[[:space:]]' "${site_lisp}/khalid-common.el"; then
+    echo "error: khalid-common.el must not use :vc (use-package :vc fetches/clones at startup)" >&2; exit 1; fi
+
+cp "${HERE}/app/khalidmacs.el" "${site_lisp}/khalidmacs.el"
+
+site_start="${ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el"
+[ -f "${site_start}" ] || { echo "error: ${site_start} missing" >&2; exit 1; }
+if ! grep -q "require 'khalidmacs" "${site_start}"; then
+    cat >> "${site_start}" <<'EOF'
+
+;; khalidmacs-android build: the bundled personal config.  Interactive
+;; sessions only -- the config defers frame/font/toolbar setup until
+;; `window-setup-hook' and stays out of `emacs --batch'.
+(unless noninteractive (require 'khalidmacs nil t))
+EOF
+fi
+grep -q "require 'khalidmacs" "${site_start}" || {
+    echo "error: site-start wiring failed" >&2; exit 1; }
+
+# --------------------------------------------------- password-store-android
+psa_pin="${HERE}/app/pins/password-store-android.txt"
+[ -f "${psa_pin}" ] || { echo "error: ${psa_pin} missing" >&2; exit 1; }
+psa_repo="$(sed -n 's/^repo=//p' "${psa_pin}")"
+psa_commit="$(sed -n 's/^commit=//p' "${psa_pin}")"
+[ -n "${psa_repo}" ] && [ -n "${psa_commit}" ] || {
+    echo "error: password-store-android pin incomplete" >&2; exit 1; }
+psa_dir="$(mktemp -d)"
+trap 'rm -rf "${psa_dir}"' EXIT
+git init -q "${psa_dir}"
+git -C "${psa_dir}" remote add origin "${psa_repo}"
+git -C "${psa_dir}" fetch --depth 1 origin "${psa_commit}"
+git -C "${psa_dir}" checkout -q FETCH_HEAD
+psa_site_lisp="${ES}/app/src/emacshell/assets/emacshell/password-store-android"
+mkdir -p "${psa_site_lisp}"
+cp "${psa_dir}/password-store-android.el" "${psa_site_lisp}/"
+cp "${psa_dir}/scripts/pass-android" "${psa_site_lisp}/"
+cp "${psa_dir}/README.md" "${psa_site_lisp}/"
+[ -s "${psa_site_lisp}/password-store-android.el" ] || {
+    echo "error: password-store-android.el empty at the pin (drift?)" >&2; exit 1; }
+
+# ------------------------------------------------------------ autofill label
+af_strings="${ES}/feature-autofill/src/main/res/values/strings.xml"
+[ -f "${af_strings}" ] || { echo "error: ${af_strings} missing" >&2; exit 1; }
+if grep -q '<string name="autofill_service_label">Emacshell Autofill</string>' "${af_strings}"; then
+    sed -i 's|<string name="autofill_service_label">Emacshell Autofill</string>|<string name="autofill_service_label">Khalidmacs Autofill</string>|' "${af_strings}"
+fi
+grep -q '<string name="autofill_service_label">Khalidmacs Autofill</string>' "${af_strings}" || {
+    echo "error: autofill label rebrand failed (Emacshell drift?)" >&2; exit 1; }
+
+echo "Khalidmacs overlay applied to ${ES}:"
+echo "  labels (via -Papp.labelBase=Khalidmacs): Khalidmacs (Termux) / Khalidmacs (Distro)"
+echo "  EmacsActivity rendering: android:hardwareAccelerated=\"false\""
+echo "  autofill label: Khalidmacs Autofill"
+echo "  site-lisp package: khalidmacs ($(ls -1 "${site_lisp}" | tr '\n' ' '))"
+echo "  site-lisp package: password-store-android (pinned ${psa_commit:0:7})"
+echo "  site-start: loads khalidmacs cleanly (window-setup-hook deferred)"

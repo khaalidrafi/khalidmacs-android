@@ -1,7 +1,37 @@
-#+title: AI-REVIEW — Android Emacs config
-#+startup: indent
+#+title: AI-REVIEW.org — owner review notes for khalidmacs-android
 
-Review TODO tree for the AI-written config in =~/.emacs.d.android=.
+* For the next review pass
+
+** TODO review: khalidmacs branding + fleet wiring (2026-11-29)
+- Repo renamed emacs-android -> khalidmacs-android; the on-disk
+  clone path on the phone stays ~/emacs-android (init.el and
+  khalidmacs personal/khalid.el reference that path).
+- khalidmacs-pkgs.el is NEW: the Android package fleet via
+  package-vc-selected-packages (same mechanism as custom-android.el)
+  + the org-activity goals wiring (goals mode on, Usage Access
+  journal source required, elwidget widget registration).
+- init.el now (load "khalidmacs-pkgs" t) after khalid-common: no-op
+  until packages are installed (with-eval-after-load only).
+- load-path entry expanded (was literal "~/emacs-android").
+
+** TODO review: the 0.1.3 fully self-built release (2026-11-30)
+- The full pipeline (bootstrap + apt repo + 4 signed APKs +
+  install-smoke) went GREEN end-to-end at 580be78 (run 46386509497,
+  2026-11-30); khalidmacs v0.1.3 was released from it (4 APKs +
+  sha256 sidecars) -- the first release where every bootstrap binary
+  is khalidmacs-prefixed and built by THIS repo's own CI from
+  emacshell @ 1b460bd (pinned).
+- Root cause of the 0.1.x launch crashes (Owner report 2026-11-30:
+  crash a few moments after start, during the bootstrap package
+  install): the 0.1.x APKs embedded the EMACSHELL-prefixed bootstrap
+  -- every binary carries the applicationId in DT_RUNPATH/absolute
+  symlinks, dead prefix on tech.khalidrafi.khalidmacs.*.  Fixed by
+  the per-appIdBase pin + prefix gate (emacshell base) and this
+  repo's own bootstrap lane (nothing khalidmacs leaves emacshell).
+
+* Legacy review tree — the config-repo branch (ai/main, former ~/.emacs.d.android), merged 2026-12-01
+  Its open items below are kept verbatim for the next review pass.
+
 Each item names the file, what to look at, and why it matters.
 
 * DONE ported from PC personal config

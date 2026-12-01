@@ -1,0 +1,58 @@
+# The Emacshell base the Khalidmacs app is built from.
+#
+# khaalidrafi/emacshell @ ai/main (public repo; app/apply.sh clones it).
+# Bump DELIBERATELY: the overlay in app/apply.sh is verified against
+# this tree (build-verified: emacshell CI run 46270907402 built the
+# pre-property state green with the autofill feature flag; 0587617
+# carries the pass-store autofill rewrite, the feature bridge, the
+# -Papp.appIdBase property this workflow passes, and the release-APK
+# install gate -- check.sh 59/59 + ERT 6/6).
+#
+# 0.1.3 base: the per-appIdBase bootstrap pin (ffde0ed+) plus the
+# per-base repo ownership (981a9b8, Owner order 2026-11-30: "Nothing
+# about khalidmacs belongs to Emacshell"): every binary in the
+# bootstrap carries the applicationId baked in (ELF DT_RUNPATH
+# /data/data/<applicationId>/files/usr/lib, absolute symlinks) -- the
+# khalidmacs v0.1.x releases reused the emacshell-prefixed zip and
+# the whole prefix was dead on device (the launch crash, 2026-11-30).
+# The base now derives the apt repo PER appIdBase
+# (TermuxInstaller.getEmacshellRepoBase/getEmacshellRepoTag,
+# build-bootstrap.sh patch 7): the bootstrap this repo's own CI
+# builds is BORN pointing at khaalidrafi/khalidmacs-android's
+# khalidmacs-packages[-distro]-v1 tags -- never at emacshell's
+# releases.  The per-appIdBase sha256 pins (pins/
+# bootstrap-khalidmacs-<flavor>.sha256) are written by THIS repo's CI
+# from its own gated build (emacshell only carries the generic
+# mechanism); the base also carries the prefix-integrity gate
+# (scripts/check-bootstrap-prefix.py), ONE storage root per app (the
+# duplicated-storage fix) and the internal crash-report copy under
+# HOME/crash.
+# 8598ee6: field crash reports -- the app writes uncaught-crash
+# reports to the app-scoped external files dir, readable with any
+# file manager even when the app cannot start (khalidmacs 0.1.1
+# crashed at launch on the Owner's device with no diagnosable
+# evidence).
+# fdb6e1c: the distro Alpine rootfs asset renamed to .tgz -- aapt
+# decompresses ".gz" assets and strips the suffix, so every distro
+# build ever shipped staged no rootfs (FileNotFoundException in the
+# 0.1.2 launch logs).
+# 7cb1c67: the pkg wrapper's apt LIST_PREFIX drops either scheme
+# (http test mirrors produced a stray "http_" prefix and defeated
+# the ETag fast-path); emacshell's verify lane is repaired with it.
+# 1b460bd: bootstrap build-fixes the 0.1.3 self-build needs (run
+# 46362750683 died on both flavors 45 min in): the patch-9 heredoc
+# terminators are TABs again (a space-indented terminator is
+# invisible to <<- and swallowed the rest of build.sh -- regression
+# from c92c899's re-indent), patch 9 re-entered by the one-retry
+# lane instead of failing on its own applied state, and a bash -n
+# parse gate now runs on every patched shell file BEFORE docker.
+# 948fe9b: emacshell carries NOTHING personalized anymore (Owner
+# order 2026-11-30, enforced by its own check.sh by name): the
+# flavor labels moved from strings.xml to the -Papp.labelBase
+# Gradle property (default 'Emacshell'), so THIS repo rebrands via
+# that property ("Khalidmacs (Termux)" / "Khalidmacs (Distro)"),
+# and emulator-smoke.sh is base-agnostic (EMACSHELL_SMOKE_* env)
+# so a downstream lane can reuse the pinned tree's own suite.
+repo=https://github.com/khaalidrafi/emacshell
+branch=ai/main
+commit=1b460bdefbad1f2f28001fe64658a88902527d39
