@@ -574,3 +574,24 @@ a MUST.  This repo's half:
 Open follow-up: the launcher icon is still the base's -- if the
 Owner wants the icon itself changed, that is an APK-resource change
 (a branded icon set), not elisp.
+
+* SHIPPED v0.1.5 -- the branding release, cut and published (2026-12-02)
+
+The 0.1.5 train went GREEN first try and the release is live.
+
+- Run 46897500944 (overlay 77f365c, "release: 0.1.5 -- the branding
+  train"): all 8 jobs green -- elisp checks, both bootstrap + apt
+  repos, 4 signed APKs, and install-smoke, which installed AND
+  launched every APK on the emulator and greped
+  KHALIDMACS_STARTUP_OK with marker name buffer=*khalidmacs* --
+  the dashboard-first-screen contract proven on device images.
+- Release: https://github.com/khaalidrafi/khalidmacs-android/releases/tag/v0.1.5
+  (release id 466585401, tag v0.1.5 target
+  77f365c5fe69a3b1064142277de686e56a0683f0).  8 assets: 4 signed
+  APKs + sha256 sidecars.  Every APK checked for b'APK Sig Block 42'
+  and every asset size verified server-side against the local file
+  after upload.  Release guard held: GET releases/tags/v0.1.5 was
+  404 before the cut.
+- Provenance in the release body: emacshell@3dca9a1 (generic
+  -Papp.inhibitSplashScreen + -Papp.startupBuffer branding controls,
+  usable by ANY downstream), overlay 77f365c, run 46897500944.
