@@ -207,7 +207,7 @@ jobs:
       GNU_API: ${{ matrix.gnu_api }}
       EMACS_FEATURES: ${{ inputs.emacs_features || 'autofill' }}
       EMACSHELL_REF: ${{ inputs.emacshell_ref }}
-      KHALIDMACS_VERSION: '0.1.4'
+      KHALIDMACS_VERSION: '0.1.5'
     steps:
       - uses: actions/checkout@v4
 
