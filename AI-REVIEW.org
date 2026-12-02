@@ -481,37 +481,42 @@ like line 73 does) but is NOT implicated in any observed failure
 (no train reached elisp-on-device), open latent bug, left untouched
 to avoid racing the active retrain.
 
-* SHIPPED v0.1.4 -- train green at bba7ccd, released + provenance corrected (2026-12-02)
+* DONE v0.1.4 RELEASED: every launch green end to end (2026-12-01 / 2026-12-02)
 
-Independent follow-through (cron agent, 03:5x +08).  Train 46709113750
-(overlay 94d4b40, emacshell bba7ccd) went GREEN end-to-end: bootstrap +
-apt repo (both flavors), all four signed APKs, and install-smoke with
-the KHALIDMACS_STARTUP_OK gate passing on every APK cold AND warm --
-the first emulator-proven GUI-ready launch ever, closing the
-silent-hang saga (wedge evidence: run 46655227123's debuggerd dump --
-process alive, idle in the command loop, marker never printed; root
-cause in the base, see the emacshell TODOS v0.2.4 row: window-setup
-never runs on the port + EMACSHELL_LOADPATH never reached native
-Emacs; the flat files/site-lisp install fixed it).
+Train 46709113750 (overlay 94d4b40, emacshell bba7ccd) went GREEN
+end to end: both bootstraps, all four signed APKs, and the
+install-smoke launch gate -- every one of the 8 launch logs (4 APKs
+x cold+warm) carries BOTH readiness lines:
 
-Released as 4 APKs + 4 sha256 sidecars from that run's artifacts:
+  KHALIDMACS_STARTUP_OK frame=gui buffer=*scratch* error=none
+  EMACSHELL_STARTUP_OK frame=gui buffer=*scratch* error=none
+
+khalidmacs v0.1.4 is published (4 APKs + sha256 sidecars) from that
+run's artifacts -- the first Khalidmacs release whose config
+ACTUALLY LOADS on the Android port:
 https://github.com/khaalidrafi/khalidmacs-android/releases/tag/v0.1.4
-Provenance verification done by hand this pass: the release assets'
-sha256 digests match the INNER APKs of run 46709113750's artifacts
-exactly (termux-android10+ d2baf4e9..., distro-android10+
-3e80dc8d...; both carry 'APK Sig Block 42'), and the sidecar files
-match those hashes.
 
-Correction to the first cut: the release as first published carried
-stale provenance (run 46655227123 "all green", emacshell fb750ad,
-tag on e3b1a06) -- that run FAILED at the launch gate.  Fixed: tag
-v0.1.4 force-moved e3b1a06 -> 94d4b40 (the green-train commit) and
-the body rewritten with the true provenance above.
+The full causal chain, proven along the way:
+(1) v0.1.x crash = emacshell-prefixed bootstrap binaries dead on
+the khalidmacs appId (fixed by the own-lane khalidmacs-prefixed
+bootstrap, v0.1.3); (2) v0.1.3's silent app = the config never
+loaded at all -- EMACSLOADPATH never reached the native Emacs, so
+site-start, the personalize pass, the pack and every marker were
+dead since v0.1.x (masked by survival-only gates); now fixed by the
+port's own flat files/site-lisp contract in emacshell v0.2.4.
+
+Provenance verification done by hand: the release assets' sha256
+digests match the INNER APKs of run 46709113750's artifacts
+(termux-android10+ d2baf4e9..., distro-android10+ 3e80dc8d...; both
+carry 'APK Sig Block 42'), and the sidecar files match those hashes.
+First-cut stale provenance (run 46655227123, tag e3b1a06) was
+corrected by force-moving tag v0.1.4 -> 94d4b40 and rewriting the
+release body.
 
 Open follow-ups (not release-blocking): the early-init.el $PREFIX
 hardcode (/data/data/com.termux/files/usr; the app ids are
 tech.khalidrafi.khalidmacs.*) -- NOTE early-init.el/init.el no
 longer ship in the APK (the pack is barebones + khalid-common +
 khalidmacs-pkgs + khalid-shared + khalidmacs.el, see app/apply.sh),
-so this only bites standalone Termux Emacs installs; and the
-y-tab-btn void-variable at khalid-common.el:71.
+so this only bites standalone Termux Emacs installs; and verifying
+khalid-common.el:71 (`[my-tab-btn]`).
