@@ -73,6 +73,22 @@
     (when (display-graphic-p)
       (ignore-errors (redisplay t)))
 
+    ;; The branded first screen (Owner order, Discord 2026-12-02:
+    ;; no GNU Emacs logo on start): the base suppresses the splash
+    ;; (inhibit-splash control) and opens *khalidmacs* via its
+    ;; startup-buffer control; the dashboard fills it here.  A
+    ;; dashboard failure is NOT a startup error -- Emacs stays fully
+    ;; usable on *scratch*/*GNU Emacs*.
+    (when (display-graphic-p)
+      (condition-case err
+          (progn
+            (require 'khalidmacs-dashboard nil t)
+            (when (fboundp 'khalidmacs-dashboard-render)
+              (switch-to-buffer (khalidmacs-dashboard-render))))
+        (error
+         (message "khalidmacs: dashboard unavailable (%s)"
+                  (error-message-string err)))))
+
     ;; Machine-readable readiness line read via android_run_debug_thread
     ;; in CI smoke tests and on-device bug reports.
     (terpri 'external-debugging-output)

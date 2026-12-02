@@ -15,7 +15,7 @@ bash -n "${ROOT}/.github/scripts/install-smoke.sh"
 bash -n "${ROOT}/tests/check.sh"
 
 echo "==> 2. Static Elisp hygiene checks"
-for f in barebones.el khalid-common.el khalid-shared.el app/khalidmacs.el; do
+for f in barebones.el khalid-common.el khalid-shared.el app/khalidmacs.el khalidmacs-dashboard.el; do
     if grep -qE ':vc[[:space:]]' "${ROOT}/${f}"; then
         echo "error: ${f} must not use :vc (fetches/clones at load or compile time)" >&2
         exit 1
@@ -36,7 +36,7 @@ trap 'rm -rf "${WORK}"' EXIT
 
 echo "==> 3. Byte-compile all shipped Elisp cleanly (zero warnings)"
 mkdir -p "${WORK}/compile"
-cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/early-init.el" "${WORK}/compile/"
+cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" "${ROOT}/early-init.el" "${WORK}/compile/"
 "${EMACS_BIN}" -Q --batch -L "${WORK}/compile" \
     --eval '(setq byte-compile-error-on-warn t)' \
     -f batch-byte-compile \
@@ -44,11 +44,15 @@ cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el
     "${WORK}/compile/khalid-common.el" \
     "${WORK}/compile/khalidmacs-pkgs.el" \
     "${WORK}/compile/khalidmacs.el" \
+    "${WORK}/compile/khalidmacs-dashboard.el" \
     "${WORK}/compile/early-init.el"
+
+echo "==> 3b. Dashboard renders today's agenda (the branded first screen)"
+bash "${ROOT}/tests/dashboard-test.sh"
 
 echo "==> 4. Simulate Android 2-phase startup (missing fonts, no git, trapped package-vc)"
 mkdir -p "${WORK}/home1/.emacs.d/site-lisp/khalidmacs" "${WORK}/prefix1/bin"
-cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" \
+cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" \
    "${WORK}/home1/.emacs.d/site-lisp/khalidmacs/"
 printf '#!/bin/sh\nexit 0\n' > "${WORK}/prefix1/bin/fish"
 chmod +x "${WORK}/prefix1/bin/fish"
@@ -102,13 +106,22 @@ OUT1="$(HOME="${WORK}/home1" PREFIX="${WORK}/prefix1" "${EMACS_BIN}" -Q --batch 
           (error "fish shell was not selected cleanly: %s" shell-file-name))
         (unless (featurep (quote khalidmacs-pkgs))
           (error "khalidmacs-pkgs not loaded"))
+        ;; The branded first screen (Owner order 2026-12-02): the
+        ;; dashboard buffer must exist and carry the banner after
+        ;; window-setup.
+        (unless (and (get-buffer "*khalidmacs*")
+                     (with-current-buffer "*khalidmacs*"
+                       (save-excursion
+                         (goto-char (point-min))
+                         (search-forward "Editor Macros" nil t))))
+          (error "dashboard buffer missing or unbranded after window-setup"))
         ;; Ensure deferred org hook runs cleanly once org loads later.
         (require (quote org))
         (princ "PHASE2_ASSERTIONS_OK\n")))' 2>&1 || { echo "Emacs exited non-zero"; exit 1; })"
 
 printf '%s\n' "${OUT1}"
-printf '%s\n' "${OUT1}" | grep -qE '^KHALIDMACS_STARTUP_OK frame=gui buffer=.* error=none$' \
-    || { echo "error: missing expected KHALIDMACS_STARTUP_OK line" >&2; exit 1; }
+printf '%s\n' "${OUT1}" | grep -qE '^KHALIDMACS_STARTUP_OK frame=gui buffer=\*khalidmacs\* error=none$' \
+    || { echo "error: missing expected KHALIDMACS_STARTUP_OK line naming the dashboard buffer" >&2; exit 1; }
 printf '%s\n' "${OUT1}" | grep -q 'PHASE2_ASSERTIONS_OK' \
     || { echo "error: phase 2 assertions did not complete" >&2; exit 1; }
 

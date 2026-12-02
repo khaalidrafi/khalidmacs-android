@@ -536,3 +536,41 @@ khalid-common.el:71 (`[my-tab-btn]`).
   when unset) and updates ~PATH~/~exec-path~ idempotently; ~init.el~ guards
   the ~fish~ shell selection on ~file-executable-p~; ~README.md~ synced
   to the v0.1.4 ~files/site-lisp~ + ~-Papp.autoLoadPacks~ design.
+
+* SHIPPED branding pass -- the dashboard is the first screen, no GNU logo (2026-12-02)
+
+Owner order (Discord 2026-12-02): elisp-level branding, a cool
+branded dashboard for both khalidmacs repos, agenda in the dashboard
+a MUST.  This repo's half:
+
+- Base (emacshell @ 3dca9a1, re-pinned): new generic controls
+  ANY downstream build can pass -- -Papp.inhibitSplashScreen=true
+  (site-start sets inhibit-startup-screen BEFORE user init: the GNU
+  splash never shows) and -Papp.startupBuffer=<name>
+  (initial-buffer-choice becomes a get-buffer-create of that name:
+  the first frame opens the branded buffer, not *scratch*).  The
+  workflow passes both (buffer *khalidmacs*).
+- khalidmacs-dashboard.el ships in the pack (apply.sh copy list):
+  ASCII banner, identity line (date, Hijri date, open-TODO count,
+  version), TODAY section built via org-agenda-get-day-entries
+  directly (no agenda buffer/window is touched, so refreshing the
+  dashboard never disturbs an open agenda), running-clock line,
+  quick-access buttons (Today = the custom "d" agenda when defined,
+  else day view; Week, TODOs, Capture, Org files, Recent files,
+  Terminal), recentf list, g/a/w/q keys.  Built-ins only; every
+  section degrades to a friendly line; the whole render is
+  error-captured so a dashboard bug can never block startup.
+- app/khalidmacs.el displays it at window-setup; a dashboard
+  failure is NOT a startup error.
+- check.sh: the phase-2 gate now asserts the dashboard buffer exists,
+  carries the banner, and KHALIDMACS_STARTUP_OK names
+  buffer=*khalidmacs*; new tests/dashboard-test.sh renders the
+  dashboard against a synthetic org file scheduled TODAY (locally:
+  EMACS=<emacs wrapper> bash tests/dashboard-test.sh; CI: plain
+  emacs).  ALL CHECKS PASSED locally.
+- The desktop khalidmacs repo gets the byte-identical file as
+  personal/khalidmacs-dashboard.el wired via initial-buffer-choice.
+
+Open follow-up: the launcher icon is still the base's -- if the
+Owner wants the icon itself changed, that is an APK-resource change
+(a branded icon set), not elisp.

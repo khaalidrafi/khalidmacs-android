@@ -90,7 +90,12 @@ PY
 site_lisp="${ES}/app/src/emacshell/assets/emacshell/khalidmacs"
 mkdir -p "${site_lisp}"
 
-for f in barebones.el khalid-common.el khalidmacs-pkgs.el khalid-shared.el; do
+# The dashboard ships in the pack (Owner order, Discord 2026-12-02:
+# branded first screen, no GNU splash -- the base's inhibit-splash +
+# startup-buffer controls suppress it; the pack's entry displays the
+# dashboard at window-setup).  The shared file is byte-identical to
+# the desktop khalidmacs repo's personal/khalidmacs-dashboard.el.
+for f in barebones.el khalid-common.el khalidmacs-pkgs.el khalid-shared.el khalidmacs-dashboard.el; do
     [ -f "${HERE}/${f}" ] || { echo "error: ${f} missing from the khalidmacs-android repo root" >&2; exit 1; }
     cp "${HERE}/${f}" "${site_lisp}/${f}"
 done

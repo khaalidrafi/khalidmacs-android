@@ -53,6 +53,13 @@
 # that property ("Khalidmacs (Termux)" / "Khalidmacs (Distro)"),
 # and emulator-smoke.sh is base-agnostic (EMACSHELL_SMOKE_* env)
 # so a downstream lane can reuse the pinned tree's own suite.
+# v0.2.4+ (3dca9a1): elisp-level branding controls (Owner order,
+# Discord 2026-12-02: "brand/personalize further on the Emacs Lisp
+# level"): -Papp.inhibitSplashScreen ships the inhibit-splash control
+# (site-start sets inhibit-startup-screen before user init -- the GNU
+# splash never shows), -Papp.startupBuffer ships the branded first
+# buffer for initial-buffer-choice.  This overlay passes both; the
+# pack's khalidmacs-dashboard.el fills the buffer at window-setup.
 # v0.2.3 (fb750ad): the personalization base (Owner order,
 # Discord 2026-12-01) -- the overlay's LAST two emacshell file
 # patches are gone: the autofill label is -Papp.autofillLabel
@@ -67,4 +74,4 @@
 # overlay's lanes).
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=bba7ccd95f695b93c01789db69964f2a18901248
+commit=3dca9a1e51122ed3b29f98beb289039d279abbce
