@@ -15,8 +15,10 @@
 ;; (load "khalid-shared")
 
 
-;; Use Fish as the default shell
-(setq shell-file-name (conc-prefix "/bin/fish"))
+;; Use Fish as the default shell when available
+(let ((fish (and (fboundp 'conc-prefix) (conc-prefix "/bin/fish"))))
+  (when (and fish (file-executable-p fish))
+    (setq shell-file-name fish)))
 
 ;; (use-package goto-chg)
 ;; (use-package cl-lib)

@@ -520,3 +520,19 @@ longer ship in the APK (the pack is barebones + khalid-common +
 khalidmacs-pkgs + khalid-shared + khalidmacs.el, see app/apply.sh),
 so this only bites standalone Termux Emacs installs; and verifying
 khalid-common.el:71 (`[my-tab-btn]`).
+
+* DONE post-release review + standalone follow-ups closed (2026-12-02)
+
+- Reconciled ~ai/main~ (~771bf7c~) and ~ai/khalidmacs~ (~f6de859~) onto
+  a single branch tip; verified ~v0.1.4~ (~94d4b40~, ~emacshell @
+  bba7ccd~) run ~46709113750~ passed ~KHALIDMACS_STARTUP_OK frame=gui
+  buffer=*scratch* error=none~ across all 4 APKs on both cold boot and
+  warm launch.
+- Verified ~khalid-common.el:71~ (~[my-tab-btn]~): a vector literal in
+  Elisp does not evaluate its symbol elements, so there is no
+  ~void-variable~ bug (enforced in ~tests/check.sh~ with ~makunbound~).
+- Closed standalone Termux follow-up: ~early-init.el~ now preserves an
+  existing ~$PREFIX~ (only falling back to ~/data/data/com.termux/files/usr~
+  when unset) and updates ~PATH~/~exec-path~ idempotently; ~init.el~ guards
+  the ~fish~ shell selection on ~file-executable-p~; ~README.md~ synced
+  to the v0.1.4 ~files/site-lisp~ + ~-Papp.autoLoadPacks~ design.

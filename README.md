@@ -61,20 +61,20 @@ Emacshell tree (`app/pins/emacshell.txt`), applies the
 [Khalidmacs overlay](app/apply.sh), and assembles the personalized app
 with GitHub CI:
 
-* **Branding** — the termux flavor's app label is exactly
-  **Khalidmacs** (the personal app); the distro flavor keeps
-  "Khalidmacs (Distro)" so the two stay distinguishable side by side.
-* **`.emacs.d` bundle** — this repo's config files (barebones.el,
-  khalid-common.el, khalidmacs-pkgs.el, khalid-shared.el +
+* **Branding** — via `-Papp.labelBase=Khalidmacs`, the two flavors ship
+  as **Khalidmacs (Termux)** and **Khalidmacs (Distro)** so they stay
+  distinguishable side by side.
+* **`.emacs.d` bundle** — this repo's config files (`barebones.el`,
+  `khalid-common.el`, `khalidmacs-pkgs.el`, `khalid-shared.el` +
   [app/khalidmacs.el](app/khalidmacs.el)) ship inside the APK as the
-  `khalidmacs` site-lisp package (installed to
-  `~/.emacs.d/site-lisp/khalidmacs/`, on `EMACSLOADPATH`), and
-  Emacshell's site-start loads it for every interactive session — so
-  the config reaches even installs whose first-boot `init.el`
-  predates it.
+  `khalidmacs` site-lisp package (`files/site-lisp/` via Emacshell's
+  `-Papp.autoLoadPacks=khalidmacs`), and Emacshell's personalize loader
+  requires it once the GUI frame is ready (`window-setup-hook` + fallback
+  timer), emitting `KHALIDMACS_STARTUP_OK`.
 * **Feature flags** — built with Emacshell's build-flag system
-  (`-Pemacs.features=autofill` by default; the workflow's
-  `emacs_features` input).  The autofill flag makes the app Android's
+  (`-Pemacs.features=autofill` and
+  `-Papp.autofillLabel="Khalidmacs Autofill"` by default; the
+  workflow's `emacs_features` input).  The autofill flag makes the app Android's
   autofill PROVIDER: passwords from the pass(1) store
   (`~/.password-store`) fill in OTHER apps; the `password-store-android`
   pkg (bundled at a pin) manages the same store from Emacs

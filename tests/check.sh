@@ -36,14 +36,15 @@ trap 'rm -rf "${WORK}"' EXIT
 
 echo "==> 3. Byte-compile all shipped Elisp cleanly (zero warnings)"
 mkdir -p "${WORK}/compile"
-cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${WORK}/compile/"
+cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/early-init.el" "${WORK}/compile/"
 "${EMACS_BIN}" -Q --batch -L "${WORK}/compile" \
     --eval '(setq byte-compile-error-on-warn t)' \
     -f batch-byte-compile \
     "${WORK}/compile/barebones.el" \
     "${WORK}/compile/khalid-common.el" \
     "${WORK}/compile/khalidmacs-pkgs.el" \
-    "${WORK}/compile/khalidmacs.el"
+    "${WORK}/compile/khalidmacs.el" \
+    "${WORK}/compile/early-init.el"
 
 echo "==> 4. Simulate Android 2-phase startup (missing fonts, no git, trapped package-vc)"
 mkdir -p "${WORK}/home1/.emacs.d/site-lisp/khalidmacs" "${WORK}/prefix1/bin"
@@ -133,6 +134,7 @@ HOME="${WORK}/home1" "${EMACS_BIN}" -Q --batch \
           (define-key tool-bar-map (vector key) (quote ignore)))
         (defun server-start (&rest _) (setq server-calls (1+ server-calls)))
         (setq after-init-time (current-time))
+        (makunbound (quote my-tab-btn))
         (let ((noninteractive nil))
           (load "khalid-common" nil t)
           (load "barebones" nil t))
@@ -144,6 +146,13 @@ HOME="${WORK}/home1" "${EMACS_BIN}" -Q --batch \
           (error "expected 1 server-start call, got %d" server-calls))
         (unless (= toolbar-calls 1)
           (error "expected 1 tool-bar-add-item call, got %d" toolbar-calls))))'
+
+echo "==> 5b. Verify standalone early-init.el preserves custom PREFIX and falls back"
+CUSTOM_PREFIX="/data/data/tech.khalidrafi.khalidmacs.termux/files/usr"
+PREFIX="${CUSTOM_PREFIX}" "${EMACS_BIN}" -Q --batch -l "${ROOT}/early-init.el" \
+    --eval "(unless (string= (getenv \"PREFIX\") \"${CUSTOM_PREFIX}\") (error \"early-init overwrote PREFIX: %s\" (getenv \"PREFIX\")))"
+env -u PREFIX "${EMACS_BIN}" -Q --batch -l "${ROOT}/early-init.el" \
+    --eval "(unless (string= (getenv \"PREFIX\") \"/data/data/com.termux/files/usr\") (error \"early-init fallback PREFIX wrong: %s\" (getenv \"PREFIX\")))"
 
 echo "==> 6. Offline overlay test on synthetic Emacshell tree"
 MOCK_ES="${WORK}/mock_es"
