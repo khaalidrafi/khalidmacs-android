@@ -23,6 +23,9 @@
 
 ;;; Code:
 
+(defvar khalidmacs-version "0.1.6"
+  "Khalidmacs Android release version.")
+
 (defvar khalidmacs--setup-done nil
   "Non-nil once Khalidmacs window-setup configuration has run.")
 

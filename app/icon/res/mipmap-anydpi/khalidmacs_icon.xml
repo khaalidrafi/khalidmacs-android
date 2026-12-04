@@ -1,13 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Khalidmacs launcher icon (pre-adaptive fallback, API 24/25): a
-     plain layer-list standing in for the adaptive-icon element,
-     which those levels do not understand.  The tree shape mirrors
-     the generic recipe in Emacshell's FEATURES.md ("The app logo"):
-     this directory rides into the build via
-     -Papp.iconName=khalidmacs_icon -Papp.iconDir=branding/icon/res
-     (app/apply.sh stages it into the pinned Emacshell tree), so no
-     Emacshell file is patched for the logo. -->
+<!-- Khalidmacs launcher icon (pre-adaptive fallback, API 24/25). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/khalidmacs_icon_background" />
-    <item android:drawable="@drawable/khalidmacs_icon_foreground" />
+    <item android:drawable="@drawable/khalidmacs_icon_art" />
 </layer-list>

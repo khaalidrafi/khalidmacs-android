@@ -1,26 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Khalidmacs launcher foreground: a geometric letter "K" on the
-     108x108 adaptive-icon viewport, family-styled after Emacshell's
-     "E" (same near-black background, same violet glyph).  The glyph
-     lives between x=39..79 and y=34..78, inside the 66x66 safe zone
-     centered at (54,54), so no launcher mask can clip it.  Drawn as
-     rectangles/parallelograms rather than a font glyph so it needs
-     no bundled font and renders identically everywhere. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Vertical stem of the K. -->
-    <path
-        android:fillColor="#A78BFA"
-        android:pathData="M39,34 h10 v44 h-10 z" />
-    <!-- Upper arm: parallelogram from the stem up to the top right. -->
-    <path
-        android:fillColor="#A78BFA"
-        android:pathData="M49,48 L79,34 L79,44 L49,58 Z" />
-    <!-- Lower arm: parallelogram from the stem down to the bottom right. -->
-    <path
-        android:fillColor="#A78BFA"
-        android:pathData="M49,54 L49,64 L79,78 L79,68 Z" />
-</vector>
+<!-- Khalidmacs adaptive foreground: wraps khalidmacs_icon_art inside the
+     108x108 adaptive canvas.  The (K) emblem spans ~60x54dp centered at
+     (54,54), safely inside the inner 66x66dp safe zone. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="108dp"
+        android:height="108dp"
+        android:drawable="@drawable/khalidmacs_icon_art"
+        android:gravity="center" />
+</layer-list>

@@ -18,11 +18,21 @@
 
 ;;; Code:
 
+(defvar fancy-splash-image)
+
 ;; No GNU splash: the khalidmacs dashboard owns the first screen (the
 ;; pack's entry file, khalidmacs.el, fills *khalidmacs* at
 ;; window-setup).
 (setq inhibit-startup-screen t
       inhibit-splash-screen t)
+
+;; Brand the in-Emacs splash logo image too (if the user re-enables
+;; the splash or runs `about-emacs'), keeping GNU's image out.
+(let ((dir (file-name-directory (or load-file-name buffer-file-name))))
+  (when dir
+    (let ((logo (expand-file-name "khalidmacs-logo.png" dir)))
+      (when (file-readable-p logo)
+        (setq fancy-splash-image logo)))))
 
 ;; The first frame opens the khalidmacs dashboard buffer, not
 ;; *scratch*.  A FUNCTION, never a plain string: a string would be

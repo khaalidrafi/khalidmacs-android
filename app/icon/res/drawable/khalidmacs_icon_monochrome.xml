@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Khalidmacs monochrome launcher silhouette for Android 13+ themed icons.
+     All paths sit inside x=31..77, y=35..73 (within the 66x66 safe zone). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left Lisp parenthesis -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37.5,37.0 A22,22 0 0,0 37.5,71.0"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2" />
+    <!-- Right Lisp parenthesis -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M70.5,37.0 A22,22 0 0,1 70.5,71.0"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2" />
+    <!-- Vertical K spine -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M41.5,36 h5 v36 h-5 z" />
+    <!-- Chevron arms -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M60.5,36 L67.5,36 L52.5,54 L67.5,72 L60.5,72 L47.5,56.5 L47.5,51.5 Z" />
+</vector>
