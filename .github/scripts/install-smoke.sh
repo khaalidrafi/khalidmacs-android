@@ -131,8 +131,16 @@ verify_window_and_service() {
     return 1
   }
 
-  if grep -qiE 'Application Not Responding|has stopped|keeps stopping|isn.t responding' "${dump_file}"; then
-    echo "::error::system crash/ANR dialog detected in ${dump_file}"
+  # Scope crash/ANR dialog detection to THIS app (run 47263532406:
+  # the emulator's own nexuslauncher ANR'd on the x86 image and the
+  # unscoped grep failed a HEALTHY khalidmacs launch -- app marker
+  # printed, activity resumed, service foreground).  A dialog window
+  # title names the offending app ("Application Not Responding:
+  # <pkg>" / "<pkg> has stopped"), so only fail when the phrase
+  # names THIS app; another app's ANR is an emulator flake, not a
+  # khalidmacs regression.
+  if grep -qiE "(Application Not Responding:|has stopped|keeps stopping|isn.t responding)[^=]*${pkg}|${pkg}[^=]*(has stopped|keeps stopping|isn.t responding)" "${dump_file}"; then
+    echo "::error::system crash/ANR dialog for ${pkg} detected in ${dump_file}"
     cat "${dump_file}"
     return 1
   fi
