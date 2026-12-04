@@ -595,3 +595,29 @@ The 0.1.5 train went GREEN first try and the release is live.
 - Provenance in the release body: emacshell@3dca9a1 (generic
   -Papp.inhibitSplashScreen + -Papp.startupBuffer branding controls,
   usable by ANY downstream), overlay 77f365c, run 46897500944.
+
+* LANDED pure-EL branding -- khalidmacs-early.el, no branding properties (2026-12-03)
+
+Owner order (Discord 2026-12-03): "you don't need to modify Android
+code to change startup buffer.  It can be changed through EL.
+Emacshell won't contain anything related Khalidmacs personalization,
+except those branding patches will be generalized for usage by
+everyone.  Emacshell personalization feature should also support
+changing the logo."  The 0.1.5 branding went through build
+properties (-Papp.inhibitSplashScreen / -Papp.startupBuffer) -- the
+wrong layer.  This branch's half (overlay 995f001 on base
+emacshell 27ea62d):
+
+- khalidmacs-early.el ships in the pack: the whole branding pass in
+  plain EL (no splash; *khalidmacs* is the first frame's buffer via
+  the same get-buffer-create semantics the emulator proved on the
+  0.1.5 train, run 46897500944).  The base's site-start loads every
+  auto-load pack's <name>-early.el BEFORE user init and the first
+  frame -- the generic mechanism, usable by ANY downstream (and the
+  base supports swapping the logo via fancy-splash-image there
+  too).
+- The workflow passes NO branding property; apply.sh drift-checks
+  the pinned base carries the early-EL phase and that the retired
+  properties never return.
+- Retrain pending on this push (the 0.1.5 release stays valid: its
+  pinned base predates the retirement).
