@@ -214,6 +214,17 @@ mkdir -p \
 cat > "${MOCK_ES}/app/build.gradle" <<'EOF'
 resValue 'string', 'application_name', "${labelBase} (Termux)"
 // app.autoLoadPacks: the generated auto-load-packs control file
+// app.iconName / app.iconDir: the app logo (the launcher icon) is
+// a base personalization property pair (EMACSHELL_ICON_NAME below).
+def launcherIconName = project.findProperty('app.iconName') ?: 'emacshell_icon'
+manifestPlaceholders.EMACSHELL_ICON_NAME = launcherIconName
+EOF
+cat > "${MOCK_ES}/app/src/main/AndroidManifest.xml" <<'EOF'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:icon="@mipmap/${EMACSHELL_ICON_NAME}"
+        android:roundIcon="@mipmap/${EMACSHELL_ICON_NAME}" />
+</manifest>
 EOF
 cat > "${MOCK_ES}/emacs/src/main/AndroidManifest.xml" <<'EOF'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -265,6 +276,13 @@ bash "${MOCK_KM}/app/apply.sh" "${MOCK_ES}"
 # Running apply.sh a second time must remain idempotent.
 bash "${MOCK_KM}/app/apply.sh" "${MOCK_ES}"
 grep -q 'android:hardwareAccelerated="false"' "${MOCK_ES}/emacs/src/main/AndroidManifest.xml"
+# The khalidmacs launcher icon (the app logo) is staged by the
+# overlay into branding/icon/res -- the base's generic
+# -Papp.iconName/-Papp.iconDir pair carries it into the build.
+[ -f "${MOCK_ES}/branding/icon/res/mipmap-anydpi/khalidmacs_icon.xml" ]
+[ -f "${MOCK_ES}/branding/icon/res/mipmap-anydpi-v26/khalidmacs_icon.xml" ]
+[ -f "${MOCK_ES}/branding/icon/res/drawable/khalidmacs_icon_foreground.xml" ]
+grep -q '@color/khalidmacs_icon_background' "${MOCK_ES}/branding/icon/res/mipmap-anydpi/khalidmacs_icon.xml"
 # The site-start patch is GONE (Owner order 2026-12-01): the base's
 # auto-load packs require the entry pack at window-setup; the pinned
 # tree's own site-start must stay untouched by the overlay.
