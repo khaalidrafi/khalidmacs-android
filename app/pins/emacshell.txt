@@ -89,4 +89,18 @@
 # property.
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=27ea62dd97ee30d7edf31f0aa1f75a43b89638b3
+commit=7445377a478e0c52862f00d1336889c25684ad16
+# v0.2.4+ (7445377, Owner order, Discord 2026-12-04: "I asked for a
+# feature in Emacshell to change the Android app's logo itself, not
+# the fancy splash image"): the APP LOGO -- the Android launcher
+# icon -- is a base personalization property pair: the manifest
+# points android:icon/roundIcon at the EMACSHELL_ICON_NAME mipmap
+# placeholder and any downstream swaps the logo with
+# -Papp.iconName + -Papp.iconDir (a res directory; configuration
+# gates fail loudly on bad names, one-sided pairs and missing API
+# shapes; the base CI links a generic teal-ring fixture on every
+# push).  This overlay ships the Khalidmacs K (family-styled after
+# the base's E) in app/icon/res, staged into the tree by apply.sh;
+# the workflow passes -Papp.iconName=khalidmacs_icon
+# -Papp.iconDir=branding/icon/res and gates the merged manifest on
+# @mipmap/khalidmacs_icon.

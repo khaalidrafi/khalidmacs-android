@@ -14,6 +14,33 @@ bash -n "${ROOT}/app/apply.sh"
 bash -n "${ROOT}/.github/scripts/install-smoke.sh"
 bash -n "${ROOT}/tests/check.sh"
 
+echo "==> 1b. Launcher icon fixture (the app logo -- the Android app's icon itself, Owner order, Discord 2026-12-04)"
+python3 - "$ROOT" <<'PY'
+import pathlib, sys, xml.sax
+root = pathlib.Path(sys.argv[1])
+res = root / 'app' / 'icon' / 'res'
+for rel in ['mipmap-anydpi/khalidmacs_icon.xml',
+            'mipmap-anydpi-v26/khalidmacs_icon.xml',
+            'drawable/khalidmacs_icon_foreground.xml',
+            'values/khalidmacs_icon_colors.xml']:
+    f = res / rel
+    if not f.is_file():
+        sys.exit(f"error: launcher icon fixture incomplete: {f} missing")
+    xml.sax.parse(str(f), xml.sax.ContentHandler())  # must be well-formed
+wf = (root / '.github' / 'workflows' / 'khalidmacs.yml').read_text()
+for needle in ['-Papp.iconName=khalidmacs_icon',
+               '-Papp.iconDir=branding/icon/res',
+               '@mipmap/khalidmacs_icon']:
+    if needle not in wf:
+        sys.exit(f"error: khalidmacs.yml no longer wires the app logo ({needle})")
+app = (root / 'app' / 'apply.sh').read_text()
+if 'app.iconName' not in app:
+    sys.exit("error: apply.sh no longer drift-checks the app logo capability (app.iconName)")
+if 'branding/icon/res' not in app:
+    sys.exit("error: apply.sh no longer stages the icon res dir (branding/icon/res)")
+print("launcher icon fixture: complete, well-formed, wired (apply.sh + workflow)")
+PY
+
 echo "==> 2. Static Elisp hygiene checks"
 for f in barebones.el khalid-common.el khalid-shared.el app/khalidmacs.el khalidmacs-dashboard.el khalidmacs-early.el; do
     if grep -qE ':vc[[:space:]]' "${ROOT}/${f}"; then

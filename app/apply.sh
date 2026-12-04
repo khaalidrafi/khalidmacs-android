@@ -11,9 +11,15 @@
 #      -Papp.labelBase=Khalidmacs ("Khalidmacs (Termux)" /
 #      "Khalidmacs (Distro)" -- distinguishable side by side); the
 #      autofill service label comes from -Papp.autofillLabel
-#      (emacshell >= v0.2.3 generates it as a resValue).  No
-#      emacshell file is patched for ANY label anymore -- the
-#      branding patch is GONE (Owner order 2026-12-01).
+#      (emacshell >= v0.2.3 generates it as a resValue).  The
+#      launcher icon -- the Android app's logo itself, NOT the fancy
+#      splash image (Owner order, Discord 2026-12-04) -- rides the
+#      same way: app/icon/res is staged into the pinned tree and
+#      passed via -Papp.iconName=khalidmacs_icon +
+#      -Papp.iconDir=branding/icon/res (Khalidmacs's violet K where
+#      the base ships its violet E).  No emacshell file is patched
+#      for ANY label or the logo anymore -- the branding patch is
+#      GONE (Owner order 2026-12-01).
 #   2. .emacs.d BUNDLE: this repo's config files (barebones.el,
 #      khalid-common.el, khalidmacs-pkgs.el, khalid-shared.el) become
 #      the `khalidmacs' site-lisp package inside the APK (Emacshell's
@@ -148,6 +154,30 @@ grep -q -- '-early.el' "${personalize}" || {
 if grep -q 'app\.inhibitSplashScreen\|app\.startupBuffer' "${ES}/app/build.gradle"; then
     echo "error: emacshell drift: the retired branding build properties (-Papp.inhibitSplashScreen / -Papp.startupBuffer) returned to app/build.gradle" >&2; exit 1; fi
 
+# ----------------------------------------------------------- launcher icon
+# The app LOGO (the Android launcher icon itself, NOT the fancy
+# splash image -- Owner order, Discord 2026-12-04) is generic base
+# capability (Owner order, Discord 2026-12-04: "I asked for a feature
+# in Emacshell to change the Android app's logo itself"): the base
+# manifest points the application icon at the EMACSHELL_ICON_NAME
+# mipmap placeholder, and this overlay ships Khalidmacs's own K icon
+# (family-styled after Emacshell's E) via -Papp.iconName +
+# -Papp.iconDir -- no Emacshell file is patched for it.  Fail loudly
+# if the pinned tree predates the capability.
+grep -q 'app.iconName' "${ES}/app/build.gradle" || {
+    echo "error: emacshell drift: -Papp.iconName (the app logo feature) is missing from the pinned tree (the pin predates the logo capability?)" >&2; exit 1; }
+grep -q 'EMACSHELL_ICON_NAME' "${ES}/app/src/main/AndroidManifest.xml" || {
+    echo "error: emacshell drift: the manifest icon is not the EMACSHELL_ICON_NAME placeholder (the pin predates the logo capability?)" >&2; exit 1; }
+icon_res="${ES}/branding/icon/res"
+rm -rf "${ES}/branding/icon"
+mkdir -p "${icon_res}"
+cp -R "${HERE}/app/icon/res/." "${icon_res}/"
+for f in mipmap-anydpi/khalidmacs_icon.xml mipmap-anydpi-v26/khalidmacs_icon.xml \
+         drawable/khalidmacs_icon_foreground.xml values/khalidmacs_icon_colors.xml; do
+    [ -s "${icon_res}/${f}" ] || {
+        echo "error: ${HERE}/app/icon/res/${f} missing (the khalidmacs logo is incomplete)" >&2; exit 1; }
+done
+
 # --------------------------------------------------- password-store-android
 psa_pin="${HERE}/app/pins/password-store-android.txt"
 [ -f "${psa_pin}" ] || { echo "error: ${psa_pin} missing" >&2; exit 1; }
@@ -186,6 +216,7 @@ grep -q "autofillLabel" "${af_gradle}" \
 
 echo "Khalidmacs overlay applied to ${ES}:"
 echo "  labels (via -Papp.labelBase=Khalidmacs): Khalidmacs (Termux) / Khalidmacs (Distro)"
+echo "  app logo (via -Papp.iconName=khalidmacs_icon + icon res dir): the launcher icon is Khalidmacs's K"
 echo "  autofill label (via -Papp.autofillLabel): Khalidmacs Autofill"
 echo "  EmacsActivity rendering: android:hardwareAccelerated=\"false\""
 echo "  site-lisp package: khalidmacs ($(ls -1 "${site_lisp}" | tr '\n' ' '))"

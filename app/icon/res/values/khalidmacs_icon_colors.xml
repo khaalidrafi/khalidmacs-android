@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher icon background: the same near-black with a violet
+         cast as Emacshell's, matching the K foreground (#A78BFA):
+         the two apps install side by side and read as one family. -->
+    <color name="khalidmacs_icon_background">#1B1B26</color>
+</resources>

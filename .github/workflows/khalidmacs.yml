@@ -361,6 +361,13 @@ jobs:
           # (no splash, *khalidmacs* is the first frame's buffer).  The
           # retired -Papp.inhibitSplashScreen / -Papp.startupBuffer are
           # gone from the base (emacshell 733ab84+).
+          # App logo (Owner order, Discord 2026-12-04: "I asked for a
+          # feature in Emacshell to change the Android app's logo
+          # itself, not the fancy splash image"): the launcher icon is
+          # Khalidmacs's own K (staged by app/apply.sh as
+          # branding/icon/res, emacshell 7445377+), swapped via the
+          # base's generic -Papp.iconName / -Papp.iconDir properties --
+          # the in-Emacs splash logo stays a different, Elisp thing.
           # shellcheck disable=SC2086
           ./gradlew --no-daemon --stacktrace \
             "-PgnuApkApi=${GNU_API}" ${FEAT_ARGS} \
@@ -368,7 +375,20 @@ jobs:
             "-Papp.appIdBase=khalidmacs" "-Papp.labelBase=Khalidmacs" \
             "-Papp.autofillLabel=Khalidmacs Autofill" \
             "-Papp.autoLoadPacks=khalidmacs" \
+            "-Papp.iconName=khalidmacs_icon" "-Papp.iconDir=branding/icon/res" \
             "assemble${cap}Release"
+
+          # The app-logo gate: the merged manifest must point the
+          # application icon at the KHALIDMACS icon (aapt2 already
+          # failed the build if the resource did not link; this proves
+          # the right icon won, not just any icon).
+          merged="$(find app/build/intermediates -name AndroidManifest.xml -path "*${cap}Release*" | head -n1)"
+          [ -n "${merged}" ] || { echo "::error::no merged ${cap}Release manifest found" >&2; exit 1; }
+          grep -q 'android:icon="@mipmap/khalidmacs_icon"' "${merged}" || {
+              echo "::error::the merged manifest does not use the khalidmacs launcher icon (${merged})" >&2; exit 1; }
+          grep -q 'android:roundIcon="@mipmap/khalidmacs_icon"' "${merged}" || {
+              echo "::error::the merged manifest does not use the khalidmacs round icon (${merged})" >&2; exit 1; }
+          echo "app logo gate: ${merged} points at @mipmap/khalidmacs_icon"
 
       - name: Sign the APK (or upload unsigned, with a warning)
         env:
