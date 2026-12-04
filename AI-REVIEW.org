@@ -621,3 +621,34 @@ emacshell 27ea62d):
   properties never return.
 - Retrain pending on this push (the 0.1.5 release stays valid: its
   pinned base predates the retirement).
+
+* LANDED the app logo -- Khalidmacs's own launcher icon (2026-12-04)
+
+Owner order (Discord 2026-12-04): "I asked for a feature in Emacshell
+to change the Android app's logo itself, not the fancy splash image."
+The logo is the ANDROID APP ICON (launcher/recents/settings), not
+fancy-splash-image (that one is the in-Emacs splash picture, renamed
+"splash logo image" everywhere so the two stop being confused).
+Overlay f379328 on base emacshell 7445377 (the base's generic
+app-logo feature):
+
+- app/icon/res is Khalidmacs's logo: a geometric violet "K" on the
+  same near-black background as the base's "E" -- the family look,
+  the fork's own letter (both API shapes: pre-adaptive layer-list +
+  adaptive icon; glyph inside the 66x66 safe zone).
+- apply.sh stages it into the pinned tree as branding/icon/res
+  (drift-gated: the pin MUST carry the base capability); the
+  workflow passes -Papp.iconName=khalidmacs_icon
+  -Papp.iconDir=branding/icon/res and gates the merged manifest on
+  @mipmap/khalidmacs_icon (icon + roundIcon) in EVERY variant.
+- Retrain GREEN: run 47275381698 -- Elisp/overlay checks, both
+  bootstrap lanes, all 4 assemble lanes (the manifest gate passed
+  in each), install-smoke 4/4 APKs installed + launched (one
+  emulator-ANR false positive fixed along the way: the gate now
+  scopes crash/ANR dialogs to THIS app, f13171b, after the
+  emulator's own nexuslauncher ANR'd in run 47263532406).
+- The emacshell pin bumped 27ea62d -> 7445377 (changelog in
+  app/pins/emacshell.txt).
+
+No release cut: the 0.1.6 branding release (icon + everything
+since 0.1.5) waits for Owner confirmation.
