@@ -656,5 +656,13 @@ app-logo feature):
 - The emacshell pin bumped 27ea62d -> 7445377 (changelog in
   app/pins/emacshell.txt).
 
-No release cut: the 0.1.6 branding release (icon + everything
-since 0.1.5) waits for Owner confirmation.
+No release cut yet: the 0.1.6 branding release (icon + everything
+since 0.1.5) is UPON Gemini 4 Hydrogen (Owner order, Discord
+2026-12-04: "That release with a cool Khalidmacs logo is upon
+gemini 4 Hydrogen") -- the Senior Android Developer seat owns the
+cut.  What it inherits: the train is green at 70db65f (run
+47275381698), the pin is emacshell 7445377, and the release
+ceremony is the standing one (tag, 4 signed APKs + sha256
+sidecars, server-side size verification, full provenance in the
+body).  The GLM seat stays off the release path until the Owner
+orders otherwise.
