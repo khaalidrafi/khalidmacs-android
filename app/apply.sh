@@ -111,6 +111,9 @@ done
 # it before user init and the first frame.  No -Papp branding
 # property is passed anywhere anymore.
 cp "${HERE}/khalidmacs-early.el" "${site_lisp}/khalidmacs-early.el"
+[ -s "${HERE}/app/icon/khalidmacs-logo.png" ] || {
+    echo "error: app/icon/khalidmacs-logo.png missing" >&2; exit 1; }
+cp "${HERE}/app/icon/khalidmacs-logo.png" "${site_lisp}/khalidmacs-logo.png"
 grep -q 'initial-buffer-choice' "${site_lisp}/khalidmacs-early.el" || {
     echo "error: khalidmacs-early.el no longer sets initial-buffer-choice (drift)" >&2; exit 1; }
 grep -q 'inhibit-startup-screen' "${site_lisp}/khalidmacs-early.el" || {
@@ -173,7 +176,8 @@ rm -rf "${ES}/branding/icon"
 mkdir -p "${icon_res}"
 cp -R "${HERE}/app/icon/res/." "${icon_res}/"
 for f in mipmap-anydpi/khalidmacs_icon.xml mipmap-anydpi-v26/khalidmacs_icon.xml \
-         drawable/khalidmacs_icon_foreground.xml values/khalidmacs_icon_colors.xml; do
+         drawable/khalidmacs_icon_foreground.xml drawable/khalidmacs_icon_monochrome.xml \
+         drawable-nodpi/khalidmacs_icon_art.png values/khalidmacs_icon_colors.xml; do
     [ -s "${icon_res}/${f}" ] || {
         echo "error: ${HERE}/app/icon/res/${f} missing (the khalidmacs logo is incomplete)" >&2; exit 1; }
 done

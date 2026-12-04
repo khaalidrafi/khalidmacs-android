@@ -36,7 +36,7 @@ on:
         required: false
         default: 'autofill'
   push:
-    branches: [ai/khalidmacs, main]
+    branches: [ai/main, main]
     paths: ['*.el', app/**, tests/**, .github/scripts/**, .github/workflows/khalidmacs.yml]
 
 permissions:
@@ -207,7 +207,7 @@ jobs:
       GNU_API: ${{ matrix.gnu_api }}
       EMACS_FEATURES: ${{ inputs.emacs_features || 'autofill' }}
       EMACSHELL_REF: ${{ inputs.emacshell_ref }}
-      KHALIDMACS_VERSION: '0.1.5'
+      KHALIDMACS_VERSION: '0.1.6'
     steps:
       - uses: actions/checkout@v4
 

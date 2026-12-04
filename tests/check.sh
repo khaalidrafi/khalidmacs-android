@@ -22,17 +22,23 @@ res = root / 'app' / 'icon' / 'res'
 for rel in ['mipmap-anydpi/khalidmacs_icon.xml',
             'mipmap-anydpi-v26/khalidmacs_icon.xml',
             'drawable/khalidmacs_icon_foreground.xml',
+            'drawable/khalidmacs_icon_monochrome.xml',
             'values/khalidmacs_icon_colors.xml']:
     f = res / rel
     if not f.is_file():
         sys.exit(f"error: launcher icon fixture incomplete: {f} missing")
     xml.sax.parse(str(f), xml.sax.ContentHandler())  # must be well-formed
+for png in [res / 'drawable-nodpi' / 'khalidmacs_icon_art.png',
+            root / 'app' / 'icon' / 'khalidmacs-logo.png']:
+    if not png.is_file() or png.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
+        sys.exit(f"error: invalid or missing PNG logo asset: {png}")
 wf = (root / '.github' / 'workflows' / 'khalidmacs.yml').read_text()
-for needle in ['-Papp.iconName=khalidmacs_icon',
+for needle in ['branches: [ai/main, main]',
+               '-Papp.iconName=khalidmacs_icon',
                '-Papp.iconDir=branding/icon/res',
                '@mipmap/khalidmacs_icon']:
     if needle not in wf:
-        sys.exit(f"error: khalidmacs.yml no longer wires the app logo ({needle})")
+        sys.exit(f"error: khalidmacs.yml missing expected wiring ({needle})")
 app = (root / 'app' / 'apply.sh').read_text()
 if 'app.iconName' not in app:
     sys.exit("error: apply.sh no longer drift-checks the app logo capability (app.iconName)")
@@ -282,6 +288,9 @@ grep -q 'android:hardwareAccelerated="false"' "${MOCK_ES}/emacs/src/main/Android
 [ -f "${MOCK_ES}/branding/icon/res/mipmap-anydpi/khalidmacs_icon.xml" ]
 [ -f "${MOCK_ES}/branding/icon/res/mipmap-anydpi-v26/khalidmacs_icon.xml" ]
 [ -f "${MOCK_ES}/branding/icon/res/drawable/khalidmacs_icon_foreground.xml" ]
+[ -f "${MOCK_ES}/branding/icon/res/drawable/khalidmacs_icon_monochrome.xml" ]
+[ -f "${MOCK_ES}/branding/icon/res/drawable-nodpi/khalidmacs_icon_art.png" ]
+[ -f "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/khalidmacs-logo.png" ]
 grep -q '@color/khalidmacs_icon_background' "${MOCK_ES}/branding/icon/res/mipmap-anydpi/khalidmacs_icon.xml"
 # The site-start patch is GONE (Owner order 2026-12-01): the base's
 # auto-load packs require the entry pack at window-setup; the pinned

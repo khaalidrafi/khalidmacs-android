@@ -216,6 +216,8 @@ for apk in ${found}; do
   printf '%s\n' "${badging}" | grep -q 'application-label.*Khalidmacs' \
     || { printf '%s\n' "${badging}" | grep application-label | sed 's/^/badging: /'; echo "::error::the application label is not Khalidmacs-branded"; exit 1; }
 
+  ver_name="$(printf '%s\n' "${badging}" | sed -n "s/^.*versionName='\([^']*\)'.*/\1/p" | head -n1 || true)"
+  echo "APK versionName: ${ver_name:-unknown}"
   sdk_ver="$(printf '%s\n' "${badging}" | sed -n "s/^.*sdkVersion:'\([^']*\)'.*/\1/p" | head -n1 || true)"
   sdk_ver="${sdk_ver:-unknown}"
   tag="${flavor}-sdk${sdk_ver}-${apk_idx}"
