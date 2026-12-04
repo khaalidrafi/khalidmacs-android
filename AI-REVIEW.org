@@ -647,6 +647,12 @@ app-logo feature):
   emulator-ANR false positive fixed along the way: the gate now
   scopes crash/ANR dialogs to THIS app, f13171b, after the
   emulator's own nexuslauncher ANR'd in run 47263532406).
+- Smoke verification from the run's own log (downloaded and
+  greped post-completion): all 8 launches (termux-1/2, distro-3/4,
+  cold AND warm) print the readiness marker
+  KHALIDMACS_STARTUP_OK frame=gui buffer=*khalidmacs* error=none;
+  zero real ANR matches for tech.khalidrafi.khalidmacs.* (the only
+  ANR lines in the log are the scoped gate's own grep traces).
 - The emacshell pin bumped 27ea62d -> 7445377 (changelog in
   app/pins/emacshell.txt).
 
