@@ -666,3 +666,31 @@ ceremony is the standing one (tag, 4 signed APKs + sha256
 sidecars, server-side size verification, full provenance in the
 body).  The GLM seat stays off the release path until the Owner
 orders otherwise.
+
+* SHIPPED v0.1.6 -- the Khalidmacs logo & pure-EL branding release (2026-12-04)
+
+The 0.1.6 train went GREEN first try and the release is live.
+
+- Commits on ai/main: 662e860 (custom `(K)` launcher icon across
+  mipmap-anydpi + mipmap-anydpi-v26 with Android 13+ monochrome layer,
+  khalidmacs-logo.png wired via fancy-splash-image in khalidmacs-early.el,
+  khalidmacs-version 0.1.6 for the dashboard) and 597478e (khalidmacs.yml
+  triggered on ai/main, KHALIDMACS_VERSION 0.1.6, expanded apply.sh /
+  check.sh / install-smoke.sh checks).
+- Run 47312845938 (khalidmacs workflow, overlay 597478e on pinned
+  emacshell 7445377): all 8 jobs green -- Elisp & overlay checks, both
+  bootstrap + apt repo lanes, all 4 signed 0.1.6 APKs (merged-manifest
+  app-logo gate passed on @mipmap/khalidmacs_icon), and install-smoke.
+  Run 47312846080 (CI workflow) also green.
+- Smoke verification from the downloaded logcat artifact
+  khalidmacs-launch-logcat-47312845938: all 8 launches (termux 1/2,
+  distro 3/4, cold and warm) emitted
+  KHALIDMACS_STARTUP_OK frame=gui buffer=*khalidmacs* error=none with
+  zero crashes or ANRs for tech.khalidrafi.khalidmacs.*.
+- Release: https://github.com/khaalidrafi/khalidmacs-android/releases/tag/v0.1.6
+  (release id 469055288, tag v0.1.6 target
+  597478ef201925f2672a29e43e751199b8b22566).  8 assets: 4 signed APKs
+  (CN=Khalidmacs Release Key, O=khaalidrafi, C=BD; APK Sig Block 42 +
+  apksigner verified; versionName='0.1.6'; mipmap/khalidmacs_icon wired)
+  + 4 .sha256 sidecars, all 8 asset names and byte sizes verified
+  server-side post-upload.
