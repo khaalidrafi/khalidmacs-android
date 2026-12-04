@@ -91,14 +91,24 @@ site_lisp="${ES}/app/src/emacshell/assets/emacshell/khalidmacs"
 mkdir -p "${site_lisp}"
 
 # The dashboard ships in the pack (Owner order, Discord 2026-12-02:
-# branded first screen, no GNU splash -- the base's inhibit-splash +
-# startup-buffer controls suppress it; the pack's entry displays the
-# dashboard at window-setup).  The shared file is byte-identical to
+# branded first screen).  The shared file is byte-identical to
 # the desktop khalidmacs repo's personal/khalidmacs-dashboard.el.
 for f in barebones.el khalid-common.el khalidmacs-pkgs.el khalid-shared.el khalidmacs-dashboard.el; do
     [ -f "${HERE}/${f}" ] || { echo "error: ${f} missing from the khalidmacs-android repo root" >&2; exit 1; }
     cp "${HERE}/${f}" "${site_lisp}/${f}"
 done
+
+# The BRANDING PASS is pure Elisp now (Owner order, Discord
+# 2026-12-03: "you don't need to modify Android code to change
+# startup buffer.  It can be changed through EL."): this overlay
+# ships khalidmacs-early.el in the pack; the base's site-start loads
+# it before user init and the first frame.  No -Papp branding
+# property is passed anywhere anymore.
+cp "${HERE}/khalidmacs-early.el" "${site_lisp}/khalidmacs-early.el"
+grep -q 'initial-buffer-choice' "${site_lisp}/khalidmacs-early.el" || {
+    echo "error: khalidmacs-early.el no longer sets initial-buffer-choice (drift)" >&2; exit 1; }
+grep -q 'inhibit-startup-screen' "${site_lisp}/khalidmacs-early.el" || {
+    echo "error: khalidmacs-early.el no longer suppresses the splash (drift)" >&2; exit 1; }
 
 grep -q 'file-name-directory (or load-file-name buffer-file-name)' \
     "${site_lisp}/khalid-common.el" || {
@@ -121,6 +131,22 @@ grep -q "emacshell-personalize" \
     echo "error: emacshell drift: site-start no longer loads the personalize loader" >&2; exit 1; }
 grep -q "app.autoLoadPacks" "${ES}/app/build.gradle" || {
     echo "error: emacshell drift: -Papp.autoLoadPacks no longer exists in app/build.gradle" >&2; exit 1; }
+
+# The pack early-EL phase (emacshell >= 733ab84, Owner order,
+# Discord 2026-12-03: branding through EL, not Android code -- any
+# downstream can brand, the base stays generic): site-start must
+# load each pack's <name>-early.el before user init; this overlay's
+# whole branding pass rides that phase.  Fail loudly if the pinned
+# tree predates the capability.
+grep -q 'emacshell-personalize--load-early-packs' \
+    "${ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el" || {
+    echo "error: emacshell drift: site-start no longer loads pack early EL (the pure-EL branding phase is missing; the pin predates 733ab84? -- branding would silently stop at the splash)" >&2; exit 1; }
+grep -q -- '-early.el' "${personalize}" || {
+    echo "error: emacshell drift: emacshell-personalize.el no longer loads <name>-early.el" >&2; exit 1; }
+# And nothing of the retired -Papp branding controls may return
+# (they were the wrong layer: startup buffer/splash/logo are EL).
+if grep -q 'app\.inhibitSplashScreen\|app\.startupBuffer' "${ES}/app/build.gradle"; then
+    echo "error: emacshell drift: the retired branding build properties (-Papp.inhibitSplashScreen / -Papp.startupBuffer) returned to app/build.gradle" >&2; exit 1; fi
 
 # --------------------------------------------------- password-store-android
 psa_pin="${HERE}/app/pins/password-store-android.txt"
@@ -165,3 +191,4 @@ echo "  EmacsActivity rendering: android:hardwareAccelerated=\"false\""
 echo "  site-lisp package: khalidmacs ($(ls -1 "${site_lisp}" | tr '\n' ' '))"
 echo "  site-lisp package: password-store-android (pinned ${psa_commit:0:7})"
 echo "  auto-load (via -Papp.autoLoadPacks=khalidmacs): base requires the pack at window-setup"
+echo "  branding (pure Elisp, khalidmacs-early.el): no splash, first frame is *khalidmacs*"

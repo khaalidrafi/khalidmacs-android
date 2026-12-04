@@ -353,6 +353,14 @@ jobs:
           # pack required at window-setup via -Papp.autoLoadPacks
           # (this is where the old strings.xml + site-start patches
           # went; the base does it now).
+          # Branding (Owner order, Discord 2026-12-03: "you don't need
+          # to modify Android code to change startup buffer.  It can be
+          # changed through EL."): NO branding build property anymore --
+          # the pack ships khalidmacs-early.el, which the base's
+          # site-start loads before user init and the first frame
+          # (no splash, *khalidmacs* is the first frame's buffer).  The
+          # retired -Papp.inhibitSplashScreen / -Papp.startupBuffer are
+          # gone from the base (emacshell 733ab84+).
           # shellcheck disable=SC2086
           ./gradlew --no-daemon --stacktrace \
             "-PgnuApkApi=${GNU_API}" ${FEAT_ARGS} \
@@ -360,8 +368,6 @@ jobs:
             "-Papp.appIdBase=khalidmacs" "-Papp.labelBase=Khalidmacs" \
             "-Papp.autofillLabel=Khalidmacs Autofill" \
             "-Papp.autoLoadPacks=khalidmacs" \
-            "-Papp.inhibitSplashScreen=true" \
-            "-Papp.startupBuffer=*khalidmacs*" \
             "assemble${cap}Release"
 
       - name: Sign the APK (or upload unsigned, with a warning)

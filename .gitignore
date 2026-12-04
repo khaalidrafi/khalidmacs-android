@@ -11,6 +11,7 @@
 !RUNBOOK.md
 !khalidmacs-pkgs.el
 !khalidmacs-dashboard.el
+!khalidmacs-early.el
 !app/
 !app/**
 !.github/

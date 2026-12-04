@@ -72,6 +72,21 @@
 # `pkg --check-mirror update' (pkg[93] syntax error under the
 # bootstrap's shell -- under investigation, unrelated to this
 # overlay's lanes).
+# v0.2.4+ (27ea62d, Owner order, Discord 2026-12-03: "you don't need
+# to modify Android code to change startup buffer.  It can be changed
+# through EL.  Emacshell won't contain anything related [to
+# downstream] personalization, except those branding patches will be
+# generalized for usage by everyone.  [The] personalization feature
+# should also support changing the logo."): branding is PURE ELISP --
+# an auto-load pack ships <name>-early.el, loaded by the base's
+# site-start before user init and the first frame (the phase where
+# inhibit-startup-screen / initial-buffer-choice / fancy-splash-image
+# -- the logo, swappable by ANY downstream -- still take effect).
+# The -Papp.inhibitSplashScreen / -Papp.startupBuffer controls
+# (3dca9a1) are RETIRED from the base: wrong layer, Android build
+# code for what is plain EL.  This overlay's branding pass is
+# khalidmacs-early.el in the pack; the workflow passes NO branding
+# property.
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=3dca9a1e51122ed3b29f98beb289039d279abbce
+commit=27ea62dd97ee30d7edf31f0aa1f75a43b89638b3

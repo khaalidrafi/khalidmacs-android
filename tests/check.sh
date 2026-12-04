@@ -15,7 +15,7 @@ bash -n "${ROOT}/.github/scripts/install-smoke.sh"
 bash -n "${ROOT}/tests/check.sh"
 
 echo "==> 2. Static Elisp hygiene checks"
-for f in barebones.el khalid-common.el khalid-shared.el app/khalidmacs.el khalidmacs-dashboard.el; do
+for f in barebones.el khalid-common.el khalid-shared.el app/khalidmacs.el khalidmacs-dashboard.el khalidmacs-early.el; do
     if grep -qE ':vc[[:space:]]' "${ROOT}/${f}"; then
         echo "error: ${f} must not use :vc (fetches/clones at load or compile time)" >&2
         exit 1
@@ -36,7 +36,7 @@ trap 'rm -rf "${WORK}"' EXIT
 
 echo "==> 3. Byte-compile all shipped Elisp cleanly (zero warnings)"
 mkdir -p "${WORK}/compile"
-cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" "${ROOT}/early-init.el" "${WORK}/compile/"
+cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" "${ROOT}/khalidmacs-early.el" "${ROOT}/early-init.el" "${WORK}/compile/"
 "${EMACS_BIN}" -Q --batch -L "${WORK}/compile" \
     --eval '(setq byte-compile-error-on-warn t)' \
     -f batch-byte-compile \
@@ -45,6 +45,7 @@ cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el
     "${WORK}/compile/khalidmacs-pkgs.el" \
     "${WORK}/compile/khalidmacs.el" \
     "${WORK}/compile/khalidmacs-dashboard.el" \
+    "${WORK}/compile/khalidmacs-early.el" \
     "${WORK}/compile/early-init.el"
 
 echo "==> 3b. Dashboard renders today's agenda (the branded first screen)"
@@ -52,7 +53,7 @@ bash "${ROOT}/tests/dashboard-test.sh"
 
 echo "==> 4. Simulate Android 2-phase startup (missing fonts, no git, trapped package-vc)"
 mkdir -p "${WORK}/home1/.emacs.d/site-lisp/khalidmacs" "${WORK}/prefix1/bin"
-cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" \
+cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" "${ROOT}/khalidmacs-early.el" \
    "${WORK}/home1/.emacs.d/site-lisp/khalidmacs/"
 printf '#!/bin/sh\nexit 0\n' > "${WORK}/prefix1/bin/fish"
 chmod +x "${WORK}/prefix1/bin/fish"
@@ -73,6 +74,12 @@ OUT1="$(HOME="${WORK}/home1" PREFIX="${WORK}/prefix1" "${EMACS_BIN}" -Q --batch 
       (defun tool-bar-add-item (&rest _) (error "tool-bar-add-item before tool-bar-setup"))
       (defvar tool-bar-map nil)
       (defvar khalidmacs--test-after-init nil)
+      ;; Phase 0: the base site-start loads the pack early EL
+      ;; BEFORE user init (emacshell 733ab84+, Owner order
+      ;; 2026-12-03: branding through EL, not Android code).
+      (load "khalidmacs-early" nil t)
+      (unless (and inhibit-startup-screen (functionp initial-buffer-choice))
+        (error "khalidmacs-early did not set the branding variables"))
       ;; Phase 1: site-start requires khalidmacs while interactive (mocked).
       (let ((noninteractive nil)
             (after-init-time nil))
@@ -193,10 +200,15 @@ EOF
 cat > "${MOCK_ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el" <<'EOF'
 (require 'emacshell nil t)
 (unless noninteractive
-  (require 'emacshell-personalize nil t))
+  (require 'emacshell-personalize nil t)
+  (when (fboundp 'emacshell-personalize--load-early-packs)
+    (emacshell-personalize--load-early-packs)))
 EOF
 cat > "${MOCK_ES}/app/src/emacshell/assets/emacshell/emacshell/emacshell-personalize.el" <<'EOF'
 ;;; emacshell-personalize.el --- auto-loaded config packs
+(defun emacshell-personalize--load-early-packs ()
+  (dolist (name nil)
+    (load (concat name "-early.el") nil t)))
 (provide 'emacshell-personalize)
 EOF
 cat > "${MOCK_ES}/feature-autofill/build.gradle" <<'EOF'
@@ -230,8 +242,10 @@ grep -q 'android:hardwareAccelerated="false"' "${MOCK_ES}/emacs/src/main/Android
 # auto-load packs require the entry pack at window-setup; the pinned
 # tree's own site-start must stay untouched by the overlay.
 [ "$(grep -c "khalidmacs" "${MOCK_ES}/app/src/emacshell/assets/emacshell/emacshell/site-start.el")" -eq 0 ]
-# The config pack is bundled and the autofill strings.xml stays clean.
+# The config pack is bundled, its branding early EL with it, and
+# the autofill strings.xml stays clean.
 [ -f "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/khalidmacs.el" ]
+[ -f "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/khalidmacs-early.el" ]
 ! grep -q '<string name="autofill_service_label"' "${MOCK_ES}/feature-autofill/src/main/res/values/strings.xml"
 
 echo "check.sh: ALL CHECKS PASSED"
