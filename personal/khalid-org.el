@@ -279,5 +279,23 @@ Uses Termux's `am' command to open Android's dialer."
       (let ((choice (completing-read "Choose number: " (mapcar #'car choices) nil t)))
         (org-contacts--dial-number (cdr (assoc choice choices))))))))
 
+;; ---------------------------------------------------------------------------
+;; More fleet packages (Owner order, Discord 2026-12-05: add all the
+;; relevant packages to the Android config): both are pure Elisp, so
+;; they run on the phone exactly like on the PC (the PC's
+;; personal/khalid-org.el carries the same two blocks).
+;; ---------------------------------------------------------------------------
+
+;; ox-astro: export Org trees to Astro content collections
+;; (fleet-pinned in khalidmacs-pkgs.el).
+(use-package ox-astro
+  :after ox)
+
+;; unslop: the slop tracker -- init the project ledger, review the
+;; queue, cycle/mark items (fleet-pinned in khalidmacs-pkgs.el).
+(use-package unslop
+  :commands (unslop-init unslop-scan-files unslop-next
+             unslop-review-queue unslop-mark-clean unslop-add-item))
+
 (provide 'khalid-org)
 ;;; khalid-org.el ends here

@@ -71,6 +71,8 @@
     (vertico . (:url "https://github.com/minad/vertico.git"))
     (orderless . (:url "https://github.com/oantolin/orderless.git"))
     (marginalia . (:url "https://github.com/minad/marginalia.git"))
+    (ox-astro . (:url "https://github.com/khaalidrafi/ox-astro.git"))
+    (unslop . (:url "https://github.com/khaalidrafi/unslop.el.git"))
     ;; Home-screen widgets (org-activity charts on the launcher).
     (elwidget . (:url "https://github.com/khaalidrafi/elwidget.git")))
   "The Android package fleet, as `package-vc-selected-packages' entries.

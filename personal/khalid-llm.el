@@ -169,5 +169,14 @@ You are a top programming expert who provides precise answers, avoiding ambiguou
   (khalid/set-leader-keys
    "aa" 'agent-connect-connect))
 
+;; agent-org: the Org chat standard for agent sessions
+;; (fleet-pinned in khalidmacs-pkgs.el).  The PC configures the same
+;; timeout; the phone defers to the entry commands (fresh-boot law).
+(use-package agent-org
+  :commands (agent-org-start agent-org-resume-session agent-org-send
+             agent-org-set-session-model agent-org-transcript-sync)
+  :custom
+  (agent-org-session-list-timeout 150.0))
+
 (provide 'khalid-llm)
 ;;; khalid-llm.el ends here
