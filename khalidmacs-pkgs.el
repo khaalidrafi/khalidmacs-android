@@ -43,11 +43,17 @@
   :group 'khalidmacs)
 
 (defconst khalidmacs-android-pkgs--fleet
-  '((org-activity . (:url "https://github.com/khaalidrafi/org-activity.git"))
-    (telega . (:url "https://github.com/zevlg/telega.el.git"))
-    (telega-org . (:url "https://github.com/khaalidrafi/telega-org.git"))
+  '((org-activity . (:url "https://github.com/khaalidrafi/org-activity.git"
+                     :rev "ff20bd0e762ae9d50d1dd205c0f974e19ac44324"))
+    (telega . (:url "https://github.com/zevlg/telega.el"
+               ;; Termux's libtd is 1.8.50; the next telega commit
+               ;; raises the minimum to 1.8.52 (see personal/khalid-comm.el).
+               :rev "ff06f58364375c96477561f265e3dbf55a8ad231"))
+    (telega-org . (:url "https://github.com/khaalidrafi/telega-org.git"
+                  :rev "2c9c500a2aade9fe4f106edebc786c390c614145"))
     (emacs-purple . (:url "https://github.com/khaalidrafi/emacs-purple.git"))
-    (lark-org . (:url "https://github.com/khaalidrafi/lark-org.git"))
+    (lark-org . (:url "https://github.com/khaalidrafi/lark-org.git"
+               :rev "f95e4acc596140818c41096a9ccfd10433b14f22"))
     (org-roam-lite-ui . (:url "https://github.com/khaalidrafi/org-roam-lite-ui.git"))
     (org-roadmap . (:url "https://github.com/khaalidrafi/org-roadmap.git"))
     (org-learn . (:url "https://github.com/khaalidrafi/org-learn.el.git"))
@@ -56,10 +62,22 @@
     (org-islam . (:url "https://github.com/khaalidrafi/org-islam.git"))
     (org-import . (:url "https://github.com/khaalidrafi/org-import.git"))
     (org-auto . (:url "https://github.com/khaalidrafi/org-auto.git"))
-    (loophabits . (:url "https://github.com/khaalidrafi/loophabits.git"))
+    (org-habit-extended . (:url "https://github.com/khaalidrafi/org-habit-extended.git"))
+    (org-docs . (:url "https://git.khalidrafi.tech/org-docs.git"))
+    (agent-connect . (:url "https://git.khalidrafi.tech/agent-connect.git"))
+    (gptel . (:url "https://github.com/karthink/gptel.git"))
+    (meow . (:url "https://github.com/meow-edit/meow.git"))
+    (surround . (:url "https://github.com/ganmacs/surround.el.git"))
+    (vertico . (:url "https://github.com/minad/vertico.git"))
+    (orderless . (:url "https://github.com/oantolin/orderless.git"))
+    (marginalia . (:url "https://github.com/minad/marginalia.git"))
     ;; Home-screen widgets (org-activity charts on the launcher).
     (elwidget . (:url "https://github.com/khaalidrafi/elwidget.git")))
-  "The Android package fleet, as `package-vc-selected-packages' entries.")
+  "The Android package fleet, as `package-vc-selected-packages' entries.
+The :rev pins are the ones the bundled personal config was written
+against (personal/*.el carries no :vc blocks: package-vc installs
+only ever run through `khalidmacs-android-pkgs-install', never at
+load or compile time).")
 
 (defun khalidmacs-android-pkgs-register ()
   "Merge the fleet into `package-vc-selected-packages' (idempotent).

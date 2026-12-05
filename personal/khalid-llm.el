@@ -18,6 +18,22 @@
 
 ;;; Code:
 
+(defvar gptel-expert-commands)
+(defvar khalid--gptel-coding-prompt)
+(defvar gptel-system-prompt)
+(defvar gptel-use-context)
+(defvar gptel-use-tools)
+(defvar gptel-include-reasoning)
+(defvar gptel-model)
+(defvar gptel-backend)
+(declare-function gptel-make-preset "gptel" (&rest args))
+(declare-function gptel-make-openai "gptel" (&rest args))
+(declare-function json-read "json" ())
+;; Defined in the bundled khalid-keybindings.el (loads first).
+(declare-function khalid/set-leader-keys nil (key def &rest bindings))
+(declare-function khalid/declare-prefix nil (prefix name &rest more))
+(declare-function khalid/meow-bounds-of-round nil ())
+(defvar gptel-api-key)
 (defvar khalid-gomodel-host "localhost:8080"
   "Host:port of the GoModel OpenAI-compatible proxy for gptel.
 On the phone, reach the PC proxy with an SSH tunnel (-L 8080) or set
@@ -40,6 +56,9 @@ in batch: url.el would prompt for credentials with no minibuffer here."
             (when-let ((key (bound-and-true-p gptel-api-key)))
               `(("Authorization" . ,(format "Bearer %s" key)))))
            models)
+      ;; url-request-extra-headers is a dynamic url.el variable (read
+      ;; by url-retrieve-synchronously below), not used lexically.
+      (ignore url-request-extra-headers)
       (ignore-errors
         (with-current-buffer (url-retrieve-synchronously url t nil 10)
           (unwind-protect
@@ -50,6 +69,9 @@ in batch: url.el would prompt for credentials with no minibuffer here."
                   (let* ((json-object-type 'alist)
                          (parsed (json-read))
                          (data (cdr (assoc 'data parsed))))
+                    ;; json-object-type is a dynamic json.el variable
+                    ;; (read by json-read above), not used lexically.
+                    (ignore json-object-type)
                     (dolist (item data)
                       (let ((id (cdr (assoc 'id item))))
                         (when id (push id models)))))))
@@ -133,15 +155,14 @@ You are a top programming expert who provides precise answers, avoiding ambiguou
 ;; ---------------------------------------------------------------------------
 ;; agent-connect (client half; the PC owns the agent-shell sessions)
 ;; ---------------------------------------------------------------------------
-;; Cloned from the Gitea on first use (use-package :vc -> package-vc-install);
+;; Fleet-pinned in khalidmacs-pkgs.el (installed by
+;; khalidmacs-android-pkgs-install, never at load);
 ;; `shell-maker' comes from MELPA automatically.  Reach the PC server either
 ;; with
 ;;   ssh -N -L 1999:127.0.0.1:1999 khalid@<pc>
 ;; (then defaults are fine), or set agent-connect-client-host to the PC LAN
 ;; address together with agent-connect-client-token.
 (use-package agent-connect
-  :vc (:url "https://git.khalidrafi.tech/agent-connect.git"
-       :rev :newest)
   :commands (agent-connect-connect)
   :init
   (khalid/declare-prefix "aa" "agent-connect")

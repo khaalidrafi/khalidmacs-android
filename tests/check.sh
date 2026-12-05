@@ -48,7 +48,7 @@ print("launcher icon fixture: complete, well-formed, wired (apply.sh + workflow)
 PY
 
 echo "==> 2. Static Elisp hygiene checks"
-for f in barebones.el khalid-common.el khalid-shared.el app/khalidmacs.el khalidmacs-dashboard.el khalidmacs-early.el; do
+for f in barebones.el khalid-common.el khalid-shared.el app/khalidmacs.el khalidmacs-dashboard.el khalidmacs-early.el personal/khalid-keybindings.el personal/khalid-comm.el personal/khalid-llm.el personal/khalid-org.el; do
     if grep -qE ':vc[[:space:]]' "${ROOT}/${f}"; then
         echo "error: ${f} must not use :vc (fetches/clones at load or compile time)" >&2
         exit 1
@@ -70,8 +70,14 @@ trap 'rm -rf "${WORK}"' EXIT
 echo "==> 3. Byte-compile all shipped Elisp cleanly (zero warnings)"
 mkdir -p "${WORK}/compile"
 cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" "${ROOT}/khalidmacs-early.el" "${ROOT}/early-init.el" "${WORK}/compile/"
+# The personal config ELs ship in the pack too (Owner order, Discord
+# 2026-12-05): they ride `use-package' (core since Emacs 29), so
+# require it before compiling -- same law as the pack entry applies
+# before loading them.
+cp "${ROOT}/personal/khalid-keybindings.el" "${ROOT}/personal/khalid-comm.el" "${ROOT}/personal/khalid-llm.el" "${ROOT}/personal/khalid-org.el" "${WORK}/compile/"
 "${EMACS_BIN}" -Q --batch -L "${WORK}/compile" \
     --eval '(setq byte-compile-error-on-warn t)' \
+    --eval '(require '\''use-package)' \
     -f batch-byte-compile \
     "${WORK}/compile/barebones.el" \
     "${WORK}/compile/khalid-common.el" \
@@ -79,6 +85,10 @@ cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el
     "${WORK}/compile/khalidmacs.el" \
     "${WORK}/compile/khalidmacs-dashboard.el" \
     "${WORK}/compile/khalidmacs-early.el" \
+    "${WORK}/compile/khalid-keybindings.el" \
+    "${WORK}/compile/khalid-comm.el" \
+    "${WORK}/compile/khalid-llm.el" \
+    "${WORK}/compile/khalid-org.el" \
     "${WORK}/compile/early-init.el"
 
 echo "==> 3b. Dashboard renders today's agenda (the branded first screen)"
@@ -86,7 +96,13 @@ bash "${ROOT}/tests/dashboard-test.sh"
 
 echo "==> 4. Simulate Android 2-phase startup (missing fonts, no git, trapped package-vc)"
 mkdir -p "${WORK}/home1/.emacs.d/site-lisp/khalidmacs" "${WORK}/prefix1/bin"
-cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" "${ROOT}/khalidmacs-early.el" \
+cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" "${ROOT}/khalidmacs-early.el" "${ROOT}/khalid-shared.el" \
+   "${WORK}/home1/.emacs.d/site-lisp/khalidmacs/"
+# The personal config ELs (Owner order, Discord 2026-12-05: the app
+# bundles the personal config): copied into the simulated site-lisp
+# so the startup below actually LOADS them -- and the assertions
+# then hold the entry to loading every one of them.
+cp "${ROOT}/personal/khalid-keybindings.el" "${ROOT}/personal/khalid-comm.el" "${ROOT}/personal/khalid-llm.el" "${ROOT}/personal/khalid-org.el" \
    "${WORK}/home1/.emacs.d/site-lisp/khalidmacs/"
 # The pinned org-awqat.el (the dashboard Salah engine), fetched at
 # the pin exactly like the overlay does; a bumped pin that misses
@@ -163,6 +179,18 @@ OUT1="$(HOME="${WORK}/home1" PREFIX="${WORK}/prefix1" "${EMACS_BIN}" -Q --batch 
           (error "fish shell was not selected cleanly: %s" shell-file-name))
         (unless (featurep (quote khalidmacs-pkgs))
           (error "khalidmacs-pkgs not loaded"))
+        ;; The personal config ELs (Owner order, Discord 2026-12-05):
+        ;; every one of them must have LOADED (a silently skipped or
+        ;; failed load would ship the personal config unbundled).
+        (unless (and (featurep (quote khalid-keybindings))
+                     (featurep (quote khalid-comm))
+                     (featurep (quote khalid-llm))
+                     (featurep (quote khalid-org)))
+          (error "the bundled personal config did not fully load"))
+        ;; And the leader machinery is live: a leader key khalid-keybindings
+        ;; itself binds at load time (C-c b -- buffers).
+        (unless (keymapp (keymap-lookup (current-global-map) "C-c b"))
+          (error "the leader keymap was not set up"))
         ;; The branded first screen (Owner order 2026-12-02): the
         ;; dashboard buffer must exist and carry the banner after
         ;; window-setup.
@@ -331,6 +359,12 @@ grep -q '@color/khalidmacs_icon_background' "${MOCK_ES}/branding/icon/res/mipmap
 # the autofill strings.xml stays clean.
 [ -f "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/khalidmacs.el" ]
 [ -f "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/khalidmacs-early.el" ]
+# The personal config ELs are bundled in the pack (Owner order,
+# Discord 2026-12-05).
+for f in khalid-keybindings khalid-comm khalid-llm khalid-org; do
+    [ -f "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/${f}.el" ] \
+        || { echo "error: ${f}.el not bundled into the pack" >&2; exit 1; }
+done
 ! grep -q '<string name="autofill_service_label"' "${MOCK_ES}/feature-autofill/src/main/res/values/strings.xml"
 
 echo "check.sh: ALL CHECKS PASSED"

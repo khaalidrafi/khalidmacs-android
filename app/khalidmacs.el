@@ -5,10 +5,11 @@
 ;; Installed by the khalidmacs-android build (app/apply.sh) as the
 ;; `khalidmacs' site-lisp package: the config files from this repo
 ;; (barebones.el, khalid-common.el, khalidmacs-pkgs.el,
-;; khalid-shared.el) live in the SAME directory, and Emacshell's
-;; site-start requires THIS file for every interactive Emacs the app
-;; starts (that is how the config reaches installs whose first-boot
-;; init.el predates it -- init.el is user-owned after first boot).
+;; khalid-shared.el, the personal/ config ELs) live in the SAME
+;; directory, and Emacshell's site-start requires THIS file for every
+;; interactive Emacs the app starts (that is how the config reaches
+;; installs whose first-boot init.el predates it -- init.el is
+;; user-owned after first boot).
 ;;
 ;; Inside the Emacshell app the whole directory is already on
 ;; EMACSLOADPATH, so all loads go by name.  Nothing here fetches
@@ -60,6 +61,22 @@
     (khalidmacs--load-step "barebones")
     (khalidmacs--load-step "khalid-common")
     (khalidmacs--load-step "khalidmacs-pkgs")
+    (khalidmacs--load-step "khalid-shared")
+
+    ;; The PERSONAL config ELs (Owner order, Discord 2026-12-05:
+    ;; khalidmacs-android bundles the personal config): the same
+    ;; files the desktop khalidmacs loads, bundled in the pack.
+    ;; `use-package' is core since Emacs 29 -- the desktop's init.el
+    ;; loads it before personal/, the pack's entry must do the same.
+    ;; Order matters: keybindings defines the leader machinery
+    ;; (khalid/set-leader-keys, which-key), the rest build on it;
+    ;; org goes last.  Each failure is captured and non-fatal -- the
+    ;; personal config must never block startup.
+    (require 'use-package)
+    (khalidmacs--load-step "khalid-keybindings")
+    (khalidmacs--load-step "khalid-comm")
+    (khalidmacs--load-step "khalid-llm")
+    (khalidmacs--load-step "khalid-org")
 
     ;; Fish as the shell, when the bootstrap provides it (runs after
     ;; early-init.el and init.el's bash fallback).

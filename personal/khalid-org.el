@@ -18,6 +18,23 @@
 ;; KEYBINDINGS
 ;; ====================
 
+(defvar org-agenda-files)
+(defvar org-docs-dir)
+(defvar recentf-exclude)
+(declare-function org-entry-properties "org" (&optional pom which))
+(declare-function org-entry-get "org" (pom property &optional inherit literal-nil))
+;; Defined in the bundled khalid-keybindings.el (loads first).
+(declare-function khalid/set-leader-keys nil (key def &rest bindings))
+(declare-function khalid/declare-prefix nil (prefix name &rest more))
+(declare-function org-entry-get "org" (pom property &optional inherit literal-nil))
+(declare-function org-link-set-parameters "ol" (type &rest parameters))
+(declare-function org-capture "org-capture" (&optional goto keys))
+(declare-function org-todo-list "org-agenda" (&optional arg))
+(declare-function org-activity-mode "org-activity" (&optional arg))
+(declare-function org-docs-recentf-mode "org-docs" (&optional arg))
+(declare-function org-habit-extended-start-reminders "org-habit-extended" ())
+(declare-function org-habit-extended "org-habit-extended" ())
+
 (defun khalid/org-agenda-find-file ()
   "Find one of the `org-agenda-files'."
   (interactive)
@@ -73,15 +90,13 @@ custom agenda commands) are gone with the GTD layer."
   (khalid/org-keys))
 
 ;; ====================
-;; ORG-DOCS (local packages -> git.khalidrafi.tech, cloned by :vc)
+;; ORG-DOCS (local packages -> git.khalidrafi.tech, fleet-pinned)
 ;; ====================
 
 ;; org-import is an org-docs dependency the PC loads from ~/org-import/;
-;; the phone has no local copy, so :vc clones it from the Gitea.  Its own
+;; the phone has no local copy, so the fleet installs it from the Gitea.  Its own
 ;; deps (plz, dash, s) come from ELPA/MELPA automatically.
 (use-package org-import
-  :vc (:url "https://git.khalidrafi.tech/org-import.git"
-       :rev :newest)
   :after org
   :commands (org-import-markdown-as-org org-import-markdown-to-org))
 
@@ -96,8 +111,6 @@ custom agenda commands) are gone with the GTD layer."
 ;; startup.  Depending on it would defer this whole block -- including the
 ;; :init leader keys -- and C-c d* would stay unbound.
 (use-package org-docs
-  :vc (:url "https://git.khalidrafi.tech/org-docs.git"
-       :rev :newest)
   :after org
   :commands (org-docs-open org-docs-search org-docs-search-current-doc
              org-docs-find-file org-docs-find-file-current-doc
@@ -158,8 +171,6 @@ custom agenda commands) are gone with the GTD layer."
 ;; -- see emacshell patches/emacs/) and falls back to a StayFree
 ;; export on stock builds (NATIVE-USAGE.org in the package).
 (use-package org-activity
-  :vc (:url "https://github.com/khaalidrafi/org-activity.git"
-       :rev "ff20bd0e762ae9d50d1dd205c0f974e19ac44324")
   :after org
   :commands (org-activity-report org-activity-open-journal
                                 org-activity-toggle)
@@ -174,32 +185,35 @@ custom agenda commands) are gone with the GTD layer."
   (org-activity-mode +1))
 
 ;; ====================
-;; HABITS (loophabits — Loop Habit Tracker on Org files)
+;; HABITS (org-habit-extended — Loop Habit Tracker on plain Org
+;; files, BUILT UPON the built-in org-habit module)
 ;; ====================
 
-;; The habit tracker lives HERE, not in the emacshell APK (Owner order
-;; 2026-11-18: "Personal stuffs belong to emacs-android").  loophabits
-;; is ALL of Loop Habit Tracker (iSoron/uhabits) on one plain Org
-;; file: yes/no, measurable and at-most habits, flexible schedules,
-;; the real Loop score and streak math, per-weekday stats, a 365-day
-;; history grid, reminders, CSV/JSON export.  The emacshell
-;; org-habits home-screen widget renders this file straight onto the
-;; home screen with tap-to-check marks.
-(use-package loophabits
-  :vc (:url "https://github.com/khaalidrafi/loophabits.git"
-       :rev "f7540b97e1f7eb238c3ecf09deffa22539a9b3e6")
-  :commands (loophabits loophabits-start-reminders)
+;; The habit tracker lives HERE, not in the emacshell APK (Owner
+;; order 2026-11-18: personal packages belong to this repo).  Renamed
+;; from loophabits and rebuilt ON TOP OF the built-in org-habit module
+;; (Owner order, Discord 2026-12-05): every habit is a NATIVE
+;; org-habit entry (TODO + STYLE=habit + SCHEDULED repeater + state
+;; log lines), so org-agenda's built-in habit consistency graph works
+;; out of the box -- plus all of Loop (iSoron/uhabits): yes/no,
+;; measurable and at-most habits, flexible schedules, the real Loop
+;; score and streak math, per-weekday stats, a 365-day history grid,
+;; reminders, CSV/JSON export.  The elwidget org-habit-extended
+;; home-screen widgets render the file straight onto the home screen
+;; with tap-to-check marks and steppers.
+(use-package org-habit-extended
+  :commands (org-habit-extended org-habit-extended-start-reminders)
   :custom
-  (loophabits-file (expand-file-name "habits.org" org-directory))
+  (org-habit-extended-file (expand-file-name "habits.org" org-directory))
   :init
   (khalid/set-leader-keys
-   "oL" 'loophabits                ; "oh" is org-goto; L for Loop
-   "oR" 'loophabits-start-reminders)
+   "oH" 'org-habit-extended          ; "oh" is org-goto; H for habits
+   "oR" 'org-habit-extended-start-reminders)
   :config
-  ;; Reminders ride loophabits-notify-function (message + optional
-  ;; Android notification); the checker runs every 60 s while Emacs
-  ;; is alive, same as the widget poller.
-  (loophabits-start-reminders))
+  ;; Reminders ride org-habit-extended-notify-function (message +
+  ;; optional Android notification); the checker runs every 60 s
+  ;; while Emacs is alive, same as the widget poller.
+  (org-habit-extended-start-reminders))
 
 ;; ====================
 ;; ANDROID EXTRAS (from ~/emacs-android/khalid-common.el)

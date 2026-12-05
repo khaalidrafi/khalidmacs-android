@@ -21,7 +21,9 @@
 #      for ANY label or the logo anymore -- the branding patch is
 #      GONE (Owner order 2026-12-01).
 #   2. .emacs.d BUNDLE: this repo's config files (barebones.el,
-#      khalid-common.el, khalidmacs-pkgs.el, khalid-shared.el) become
+#      khalid-common.el, khalidmacs-pkgs.el, khalid-shared.el, and
+#      the personal/ config ELs -- Owner order, Discord 2026-12-05:
+#      the app bundles the personal config too) become
 #      the `khalidmacs' site-lisp package inside the APK (Emacshell's
 #      dynamic discovery installs every directory under assets/
 #      emacshell/ to ~/.emacs.d/site-lisp/<name>/ and puts it on
@@ -102,6 +104,24 @@ mkdir -p "${site_lisp}"
 for f in barebones.el khalid-common.el khalidmacs-pkgs.el khalid-shared.el khalidmacs-dashboard.el; do
     [ -f "${HERE}/${f}" ] || { echo "error: ${f} missing from the khalidmacs-android repo root" >&2; exit 1; }
     cp "${HERE}/${f}" "${site_lisp}/${f}"
+done
+
+# The PERSONAL config ELs (Owner order, Discord 2026-12-05:
+# khalidmacs-android bundles the personal config): the same files
+# the desktop khalidmacs loads.  The LOAD order lives in
+# app/khalidmacs.el (keybindings first -- it defines the leader
+# machinery -- org last); this loop only copies.  Fail loudly if
+# any personal file is missing: a silent miss would ship a
+# half-personal config, and drift-check that the entry actually
+# loads every one of them.
+for f in khalid-keybindings khalid-comm khalid-llm khalid-org; do
+    [ -f "${HERE}/personal/${f}.el" ] || {
+        echo "error: personal/${f}.el missing from the khalidmacs-android repo" >&2; exit 1; }
+    cp "${HERE}/personal/${f}.el" "${site_lisp}/${f}.el"
+done
+for f in khalid-keybindings khalid-comm khalid-llm khalid-org; do
+    grep -q "\"${f}\"" "${HERE}/app/khalidmacs.el" || {
+        echo "error: app/khalidmacs.el no longer loads ${f}.el (bundling drift)" >&2; exit 1; }
 done
 
 # The BRANDING PASS is pure Elisp now (Owner order, Discord

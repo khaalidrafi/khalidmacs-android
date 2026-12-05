@@ -24,6 +24,10 @@
 ;; Like the PC, the minor mode itself stays OFF (PC init.el runs
 ;; `which-key-mode 0'); the annotations are still registered.
 (use-package which-key
+  ;; Built into Emacs 30+, a fleet package on older Emacsen: only
+  ;; wire it when it is actually present, so a fresh boot (and CI
+  ;; on Emacs 29, where which-key is NOT built in) stays silent.
+  :if (locate-library "which-key")
   :demand t
   :config
   (which-key-setup-side-window-right)
@@ -43,7 +47,39 @@
 
 ;; The PC dispatches meow's keypad to C-c; set-leader-keys builds its key
 ;; sequences against this variable, so keep them identical.
+(defvar meow-keypad-leader-dispatch "C-c")
 (setq meow-keypad-leader-dispatch "C-c")
+
+;; Declared for the compiler: these belong to meow (a fleet package,
+;; never present at byte-compile time on a fresh checkout -- the
+;; :if-locate-library guard below keeps the load-time behavior).
+(defvar meow-use-clipboard)
+(defvar meow-join-key)
+(defvar meow-visit-key)
+(defvar meow-keypad-ctrl-meta-prefix)
+(defvar meow-selection-command-fallback)
+(defvar khalid--meow-mark-key)
+(defvar khalid--meow-search-current-symbol-key)
+(defvar khalid--meow-pop-to-mark-key)
+(defvar meow-char-thing-table)
+(defvar surround-keymap)
+(declare-function marginalia-mode "marginalia" ())
+(declare-function which-key-add-keymap-based-replacements "which-key" (keymap &rest keys))
+(declare-function which-key-setup-side-window-right "which-key" ())
+(declare-function which-key-mode "which-key" (&optional arg))
+(declare-function meow-global-mode "meow" (&optional arg))
+(declare-function meow-define-keys "meow" (keymap &rest keys))
+(declare-function meow-normal-define-key "meow" (key &rest commands))
+(declare-function meow-motion-define-key "meow" (&rest keys))
+(declare-function meow-leader-define-key "meow" (&rest keys))
+(declare-function meow-thing-register "meow" (thing bounds ops &optional mode))
+(declare-function meow-bounds-of-thing "meow" (thing))
+(declare-function meow-search "meow" (&optional n))
+(declare-function meow-mark-symbol "meow" (n))
+(declare-function org-element-at-point "org-element" (&optional pom))
+(declare-function org-element-property "org-element" (property node))
+(declare-function forward-vimlike-word nil (&optional arg))
+(declare-function vertico-mode "vertico" ())
 
 (defun khalid/set-leader-keys (key def &rest bindings)
   "Bind leader-style KEY strings to DEF, continuing with BINDINGS pairs.
@@ -57,20 +93,31 @@ so \"xt\" becomes C-x C-t (exactly like the PC)."
 
 (defun khalid/declare-prefix (prefix name &rest more)
   "Declare a prefix PREFIX.  PREFIX is a string describing a key
-sequence.  NAME is a string used as the prefix command."
+sequence.  NAME is a string used as the prefix command.
+A no-op without which-key (fresh boot on Emacs 29, CI included):
+the prefix annotations are candy, the keys work without them."
   (declare (indent defun))
-  (dolist (state (list "<normal-state>" "<insert-state>" "<emacs-state>"))
-    (apply #'which-key-add-keymap-based-replacements global-map
-           (concat state "<leader>" prefix) name more)))
+  (when (fboundp 'which-key-add-keymap-based-replacements)
+    (dolist (state (list "<normal-state>" "<insert-state>" "<emacs-state>"))
+      (apply #'which-key-add-keymap-based-replacements global-map
+             (concat state "<leader>" prefix) name more))))
 
 ;; ---------------------------------------------------------------------------
 ;; Meow: modal editing, light port of modules/khalid-meow.el
 ;; ---------------------------------------------------------------------------
 (use-package surround
-  :defer nil
+  ;; Bundled on a fresh boot BEFORE `khalidmacs-android-pkgs-install'
+  ;; has run: only wire the keymap when the package is actually
+  ;; present (the fleet installs it from the pin in
+  ;; khalidmacs-pkgs.el; :bind-keymap already defers the load).
+  :if (locate-library "surround")
   :bind-keymap ("M-'" . surround-keymap))
 
 (use-package meow
+  ;; Same fresh-boot guard as surround above: meow is a fleet
+  ;; package, not built in -- set it up eagerly when installed,
+  ;; silently skip when not.
+  :if (locate-library "meow")
   :demand t
   :custom
   (meow-use-clipboard t)
@@ -106,7 +153,7 @@ sequence.  NAME is a string used as the prefix command."
   ;; Vim-like word motion for w/e (verbatim from khalid-meow.el): the PC's
   ;; word boundaries are not the Elisp defaults, so keep them identical.
   (defun forward-vimlike-word (&optional arg)
-    "Alternate `forward-word'.  Essentially the same idea as Vim's 'e'."
+    "Alternate `forward-word'.  Essentially the same idea as Vim's e motion."
     (interactive "^p")
     (setq arg (or arg 1))
     (cl-destructuring-bind (sign move-func char-func)
@@ -314,15 +361,18 @@ sequence.  NAME is a string used as the prefix command."
 ;; (Corfu is skipped: an on-screen keyboard fights popup completion)
 ;; ---------------------------------------------------------------------------
 (use-package vertico
+  :if (locate-library "vertico")
   :init (vertico-mode)
   :custom (vertico-cycle t))
 
 (use-package orderless
+  :if (locate-library "orderless")
   :custom
   (completion-styles '(orderless basic))
   (completion-category-overrides '((file (styles basic partial-completion)))))
 
 (use-package marginalia
+  :if (locate-library "marginalia")
   :init (marginalia-mode))
 
 ;; ---------------------------------------------------------------------------

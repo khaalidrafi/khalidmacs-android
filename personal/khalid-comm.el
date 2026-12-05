@@ -6,26 +6,27 @@
 ;; notmuch and now Discord via emacs-purple; mu4e stays on the PC).
 ;;
 ;; Differences from the PC, forced by the device:
-;; - telega is :vc-pinned below (no Guix emacs-telega here);
+;; - telega is pinned in the fleet (khalidmacs-pkgs.el; no Guix
+;;   emacs-telega here);
 ;;   `telega-server-libs-prefix' points at Termux $PREFIX, where tdlib
 ;;   rides `pkg install libtd' (1.8.69 ships include/td/telegram/
 ;;   td_json_client.h + lib/libtdjson.so -- verified against the
 ;;   aarch64 index 2026-11-05; there is NO `telega' package) and
 ;;   telega-server is built in Emacs with `M-x telega-server-build'.
-;; - telega-org, the Org outline for the chat list, is :vc-cloned from
+;; - telega-org, the Org outline for the chat list, is fleet-pinned from
 ;;   its PUBLIC GitHub mirror (pinned 2c9c500, the Android-certification
 ;;   HEAD; code unchanged since the ORG-CHAT-STANDARD v1.1 sync) and
 ;;   opened with a command rather than a mode hook (see below).  The
 ;;   Gitea origin flaps (Radicle 500s), so nothing here points at it
 ;;   any more.
 ;; - lark-org rides the same law for Lark Messenger (Owner 2026-11-07
-;;   #hq: "update emacs android with comms pkgs"): :vc-pinned from the
+;;   #hq: "update emacs android with comms pkgs"): fleet-pinned from the
 ;;   PUBLIC GitHub mirror (f95e4ac, the v0.2 Android-compat law HEAD)
 ;;   and opened with commands.  Its backend is the Lark Open Platform
 ;;   REST API over url.el -- pure elisp, no daemon, no Termux build.
 ;;   One-time Lark app setup: `lark-org-app-id' + the app secret in
 ;;   auth-source (see the block below).
-;; - PRIVATE repos (telega-lite, emacs-purple) cannot ride :vc (anon
+;; - PRIVATE repos (telega-lite, emacs-purple) cannot ride package-vc (anon
 ;;   clones fail, CI included): they are cloned on demand into ~/comm by
 ;;   `khalid/clone-comm-extras' (needs the ~/.git-askpass credentials
 ;;   init.el already wires) and loaded only when the checkout exists.
@@ -39,6 +40,40 @@
 ;; - notmuch is configured for mail reading over the Termux notmuch binary.
 
 ;;; Code:
+
+;; Declared for the compiler: these belong to telega / telega-org /
+;; notmuch (fleet packages, never present at byte-compile time on a
+;; fresh checkout -- the guards below keep the load-time behavior).
+(defvar telega-use-images)
+(defvar telega-emoji-use-images)
+(defvar telega-server-libs-prefix)
+(defvar telega-symbol-heavy-checkmark)
+(defvar telega-database-dir)
+(defvar telega-accounts)
+(defvar telega-chat-bidi-display-reordering)
+(defvar telega-chat-input-markups)
+(defvar telega-load-hook)
+(defvar libpurple-daemon-path)
+(defvar notmuch-search-oldest-first)
+(defvar notmuch-search-result-format)
+(defvar notmuch-fcc-dirs)
+(defvar notmuch-show-logo)
+(defvar message-send-mail-function)
+(defvar smtpmail-smtp-server)
+(defvar smtpmail-smtp-service)
+(defvar smtpmail-stream-type)
+(defvar smtpmail-smtp-user)
+(declare-function telega-server-live-p "telega" ())
+(declare-function telega "telega" (&optional arg))
+(declare-function telega-chat-with "telega" (chat))
+(declare-function telega-chat-get "telega" (id &optional buffer))
+(declare-function telega-org-list "telega-org" ())
+(declare-function telega-lite-mode "telega-lite" (&optional arg))
+(declare-function telega-adblock-mode "telega-adblock" (&optional arg))
+(declare-function telega-org-jump-to-unread "telega-org" ())
+;; Defined in the bundled khalid-keybindings.el (loads first).
+(declare-function khalid/declare-prefix nil (prefix name &rest more))
+(declare-function khalid/set-leader-keys nil (key def &rest bindings))
 
 ;; Common config between desktop and phone
 (khalid/declare-prefix "x" "execute")
@@ -89,8 +124,6 @@ After cloning emacs-purple, build the daemon per its USAGE-ANDROID.org."
   ;; live minimum at:
   ;;   curl -s https://raw.githubusercontent.com/zevlg/telega.el/master/telega.el \
   ;;     | grep telega-tdlib-min-version
-  :vc (:url "https://github.com/zevlg/telega.el"
-       :rev "ff06f58364375c96477561f265e3dbf55a8ad231")
   :commands (telega)
   :init
   ;; No images/emoji bitmaps on the phone: much faster rendering over
@@ -141,7 +174,7 @@ After cloning emacs-purple, build the daemon per its USAGE-ANDROID.org."
   (require 'telega-adblock)
   (telega-adblock-mode 1))
 
-;; The Org chat list: same no-fork shape, but :vc-cloned from the PUBLIC
+;; The Org chat list: same no-fork shape, but fleet-pinned from the PUBLIC
 ;; GitHub mirror and pinned (Gitea flaps; CI must stay reproducible).
 ;; It is command-driven, not a mode hook: `telega-org-list' draws the
 ;; root buffer as an Org outline.  Loading the file is what installs its
@@ -149,8 +182,6 @@ After cloning emacs-purple, build the daemon per its USAGE-ANDROID.org."
 ;; the only setup needed here; leader "tt" (telega group, next to
 ;; "tf"/"tk") opens it and "tn" jumps to the next unread chat.
 (use-package telega-org
-  :vc (:url "https://github.com/khaalidrafi/telega-org.git"
-       :rev "2c9c500a2aade9fe4f106edebc786c390c614145")
   :after telega
   :commands (telega-org-list telega-org-jump-to-unread)
   :init
@@ -161,7 +192,7 @@ After cloning emacs-purple, build the daemon per its USAGE-ANDROID.org."
 ;; Lark Messenger: the same Org outline law (ORG-CHAT-STANDARD v1.1)
 ;; with its own backend -- the Lark Open Platform REST API over
 ;; url.el.  Pure elisp, so unlike Discord it needs NO daemon and NO
-;; Termux build, and like telega-org it rides the public :vc pin
+;; Termux build, and like telega-org it rides the public fleet pin
 ;; (f95e4ac carries the Android-compat law; see README * Android /
 ;; touch).  One-time setup, per README * Setup: create a Lark app with
 ;; im:message scopes, set `lark-org-app-id', and store the app secret
@@ -173,8 +204,6 @@ After cloning emacs-purple, build the daemon per its USAGE-ANDROID.org."
 ;; chat list, "ln" jumps to the first unread entry (list or view); the
 ;; list's own verbs (RET/g/j/n/p/q + tap) come with the package.
 (use-package lark-org
-  :vc (:url "https://github.com/khaalidrafi/lark-org.git"
-       :rev "f95e4acc596140818c41096a9ccfd10433b14f22")
   :commands (lark-org lark-org-jump-unread)
   :init
   (khalid/declare-prefix "l" "lark")
