@@ -24,7 +24,6 @@
 ;; Defined in the bundled khalid-keybindings.el (loads first).
 (declare-function khalid/set-leader-keys nil (key def &rest bindings))
 (declare-function khalid/declare-prefix nil (prefix name &rest more))
-(declare-function org-link-set-parameters "ol" (type &rest parameters))
 (declare-function org-capture "org-capture" (&optional goto keys))
 (declare-function org-todo-list "org-agenda" (&optional arg))
 (declare-function org-activity-mode "org-activity" (&optional arg))
@@ -87,7 +86,8 @@ custom agenda commands) are gone with the GTD layer."
   (khalid/org-keys))
 
 ;; Declared HERE, not in the header: while byte-compiling this file,
-;; use-package's preface loads Org at compile time
+;; use-package's preface loads Org at compile time (and org.el loads
+;; ol.el with it, so the same trap catches ol's functions too)
 ;; (use-package-core.el: "If byte-compiling, pre-load the package so
 ;; all its symbols are in scope"), and every Org function defined by
 ;; that load without a prior autoload (org-entry-properties; NOT
@@ -97,6 +97,7 @@ custom agenda commands) are gone with the GTD layer."
 ;; AFTER the load takes it back out.  CI's Emacs 29 caught this.
 (declare-function org-entry-properties "org" (&optional pom which))
 (declare-function org-entry-get "org" (pom property &optional inherit literal-nil))
+(declare-function org-link-set-parameters "ol" (type &rest parameters))
 
 ;; ====================
 ;; ORG-DOCS (local packages -> git.khalidrafi.tech, fleet-pinned)
