@@ -203,6 +203,32 @@ cp "${psa_dir}/README.md" "${psa_site_lisp}/"
 [ -s "${psa_site_lisp}/password-store-android.el" ] || {
     echo "error: password-store-android.el empty at the pin (drift?)" >&2; exit 1; }
 
+# ------------------------------------------------------------- org-awqat pin
+# The Salah-times engine of the dashboard (Owner order, Discord
+# 2026-12-05: prayer times on the dashboard, offline): org-awqat.el is
+# pinned and bundled in the pack like password-store-android, so the
+# dashboard has its times from the very first boot -- no fleet
+# install needed.  The fleet still lists org-awqat (the desktop
+# installs it as an ordinary package).
+awqat_pin="${HERE}/app/pins/org-awqat.txt"
+[ -f "${awqat_pin}" ] || { echo "error: ${awqat_pin} missing" >&2; exit 1; }
+awqat_repo="$(sed -n 's/^repo=//p' "${awqat_pin}")"
+awqat_commit="$(sed -n 's/^commit=//p' "${awqat_pin}")"
+[ -n "${awqat_repo}" ] && [ -n "${awqat_commit}" ] || {
+    echo "error: org-awqat pin incomplete" >&2; exit 1; }
+awqat_dir="$(mktemp -d)"
+trap 'rm -rf "${psa_dir}" "${awqat_dir}"' EXIT
+git init -q "${awqat_dir}"
+git -C "${awqat_dir}" remote add origin "${awqat_repo}"
+git -C "${awqat_dir}" fetch --depth 1 origin "${awqat_commit}"
+git -C "${awqat_dir}" checkout -q FETCH_HEAD
+awqat_site_lisp="${ES}/app/src/emacshell/assets/emacshell/khalidmacs"
+cp "${awqat_dir}/org-awqat.el" "${awqat_site_lisp}/"
+[ -s "${awqat_site_lisp}/org-awqat.el" ] || {
+    echo "error: org-awqat.el empty at the pin (drift?)" >&2; exit 1; }
+grep -q 'org-awqat-format-hijri-arabic' "${awqat_site_lisp}/org-awqat.el" || {
+    echo "error: the pinned org-awqat.el predates the Arabic Hijri formatter (pin 52074ef+)" >&2; exit 1; }
+
 # ------------------------------------------------------------ autofill label
 # GONE as a patch (Owner order 2026-12-01): the base generates the
 # label from -Papp.autofillLabel (emacshell >= v0.2.3); this repo's

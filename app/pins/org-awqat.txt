@@ -1,0 +1,16 @@
+# The Salah-times engine the khalidmacs dashboard bundles in its pack
+# (Owner order, Discord 2026-12-05: prayer times on the dashboard).
+#
+# khaalidrafi/org-awqat @ ai/main (public repo; app/apply.sh clones it
+# and copies org-awqat.el into the pack).  Bump DELIBERATELY: the
+# overlay checks the file for the features the dashboard uses.
+#
+# 52074ef: the Hijri date written IN ARABIC
+# (org-awqat-format-hijri-arabic: Arabic month names + Arabic-Indic
+# digits) -- the dashboard's meta line requires it.  Prayer times
+# (org-awqat-times / -next-prayer), the offline solar astronomy
+# engine, several angle conventions, and Jama'ah tracking were
+# already in; ERT 38/38 on the pin.
+repo=https://github.com/khaalidrafi/org-awqat
+branch=ai/main
+commit=52074ef35424d3d993e31c91c3cfceb8c8278f2c

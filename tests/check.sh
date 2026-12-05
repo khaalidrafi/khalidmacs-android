@@ -88,6 +88,23 @@ echo "==> 4. Simulate Android 2-phase startup (missing fonts, no git, trapped pa
 mkdir -p "${WORK}/home1/.emacs.d/site-lisp/khalidmacs" "${WORK}/prefix1/bin"
 cp "${ROOT}/barebones.el" "${ROOT}/khalid-common.el" "${ROOT}/khalidmacs-pkgs.el" "${ROOT}/app/khalidmacs.el" "${ROOT}/khalidmacs-dashboard.el" "${ROOT}/khalidmacs-early.el" \
    "${WORK}/home1/.emacs.d/site-lisp/khalidmacs/"
+# The pinned org-awqat.el (the dashboard Salah engine), fetched at
+# the pin exactly like the overlay does; a bumped pin that misses
+# the Arabic Hijri formatter fails right here.
+awqat_repo="$(sed -n 's/^repo=//p' "${ROOT}/app/pins/org-awqat.txt")"
+awqat_commit="$(sed -n 's/^commit=//p' "${ROOT}/app/pins/org-awqat.txt")"
+awqat_pin_dir="${WORK}/awqat-pin"
+mkdir -p "${awqat_pin_dir}"
+if git init -q "${awqat_pin_dir}" 2>/dev/null \
+   && git -C "${awqat_pin_dir}" remote add origin "${awqat_repo}" 2>/dev/null \
+   && git -C "${awqat_pin_dir}" fetch --depth 1 origin "${awqat_commit}" 2>/dev/null \
+   && git -C "${awqat_pin_dir}" checkout -q FETCH_HEAD 2>/dev/null \
+   && [ -s "${awqat_pin_dir}/org-awqat.el" ]; then
+    cp "${awqat_pin_dir}/org-awqat.el" "${WORK}/home1/.emacs.d/site-lisp/khalidmacs/"
+else
+    echo "error: cannot fetch the pinned org-awqat for the startup simulation" >&2
+    exit 1
+fi
 printf '#!/bin/sh\nexit 0\n' > "${WORK}/prefix1/bin/fish"
 chmod +x "${WORK}/prefix1/bin/fish"
 
@@ -155,6 +172,20 @@ OUT1="$(HOME="${WORK}/home1" PREFIX="${WORK}/prefix1" "${EMACS_BIN}" -Q --batch 
                          (goto-char (point-min))
                          (search-forward "Editor Macros" nil t))))
           (error "dashboard buffer missing or unbranded after window-setup"))
+        ;; The dashboard must carry the Salah times (bundled
+        ;; org-awqat), the Arabic Hijri date and the TODO section
+        ;; (Owner order, Discord 2026-12-05).
+        (with-current-buffer "*khalidmacs*"
+          (save-excursion
+            (goto-char (point-min))
+            (unless (search-forward "Salah times" nil t)
+              (error "dashboard Salah times section missing"))
+            (goto-char (point-min))
+            (unless (search-forward "Fajr" nil t)
+              (error "dashboard prayer times not rendered"))
+            (goto-char (point-min))
+            (unless (search-forward "\u0647\u0640" nil t)
+              (error "dashboard Hijri date not written in Arabic"))))
         ;; Ensure deferred org hook runs cleanly once org loads later.
         (require (quote org))
         (princ "PHASE2_ASSERTIONS_OK\n")))' 2>&1 || { echo "Emacs exited non-zero"; exit 1; })"
