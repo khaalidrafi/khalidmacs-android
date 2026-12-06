@@ -33,6 +33,16 @@ for png in [res / 'drawable-nodpi' / 'khalidmacs_icon_art.png',
     if not png.is_file() or png.read_bytes()[:8] != b'\x89PNG\r\n\x1a\n':
         sys.exit(f"error: invalid or missing PNG logo asset: {png}")
 wf = (root / '.github' / 'workflows' / 'khalidmacs.yml').read_text()
+import re
+m_wf = re.search(r"KHALIDMACS_VERSION: '([^']+)'", wf)
+m_el = re.search(r'\(defvar khalidmacs-version "([^"]+)"',
+                 (root / 'app' / 'khalidmacs.el').read_text())
+if not (m_wf and m_el):
+    sys.exit("error: KHALIDMACS_VERSION or khalidmacs-version not found")
+if m_wf.group(1) != m_el.group(1):
+    sys.exit(f"error: release-train drift: khalidmacs.yml says {m_wf.group(1)}"
+             f" but app/khalidmacs.el says {m_el.group(1)}"
+             " -- the dashboard header and the APK versionName must be one number")
 for needle in ['branches: [ai/main, main]',
                '-Papp.iconName=khalidmacs_icon',
                '-Papp.iconDir=branding/icon/res',

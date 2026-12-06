@@ -24,7 +24,10 @@
 
 ;;; Code:
 
-(defvar khalidmacs-version "0.1.6"
+;; tests/check.sh drift-checks this against KHALIDMACS_VERSION in
+;; .github/workflows/khalidmacs.yml: the dashboard header, the APK
+;; versionName and the release train stay one number.
+(defvar khalidmacs-version "0.1.7"
   "Khalidmacs Android release version.")
 
 (defvar khalidmacs--setup-done nil
