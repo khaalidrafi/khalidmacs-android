@@ -89,7 +89,10 @@
 # property.
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=bbde315e48f691176656ad2b1441cf7f65138c1e
+commit=bb3f9309d23ca26756524e63827f31040519b06d
+# bb3f930: bbde315 + the faabc01 repair -- the branding pass had
+# re-broken the patch-9 <<-EMACSHELL_* heredoc terminators (TABs
+# became spaces; run 47841761831 died on the parse gate in seconds).
 # bbde315: the mirror-override table in build-bootstrap.sh -- nano's
 # tarball moved to ftp.gnu.org (the identical release artifact, same
 # sha256 pin) because nano-editor.org times out from GitHub runner IPs
