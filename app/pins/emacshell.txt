@@ -89,7 +89,12 @@
 # property.
 repo=https://github.com/khaalidrafi/emacshell
 branch=ai/main
-commit=7445377a478e0c52862f00d1336889c25684ad16
+commit=bbde315e48f691176656ad2b1441cf7f65138c1e
+# bbde315: the mirror-override table in build-bootstrap.sh -- nano's
+# tarball moved to ftp.gnu.org (the identical release artifact, same
+# sha256 pin) because nano-editor.org times out from GitHub runner IPs
+# and killed both bootstrap flavors across two days (2026-12-06/07).
+# Otherwise identical to 7445377 (the v0.1.6 logo base).
 # v0.2.4+ (7445377, Owner order, Discord 2026-12-04: "I asked for a
 # feature in Emacshell to change the Android app's logo itself, not
 # the fancy splash image"): the APP LOGO -- the Android launcher
