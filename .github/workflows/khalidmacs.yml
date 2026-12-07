@@ -176,7 +176,28 @@ jobs:
           # Index files LAST: the repo only becomes usable when its
           # Packages index is visible, after every deb has landed.
           cd emacshell/build/termux-packages/output
-          ls -1 *.deb | xargs -n 25 gh release upload "$TAG" --clobber
+          # ~200 debs through the release API trip GitHub's SECONDARY
+          # rate limit when they go up in bursts (uploads.github.com
+          # 403s "wait a few minutes"; runs 47653940841 and 47844397212
+          # both died mid-publish, and the two flavor jobs publish in
+          # parallel, doubling the burst).  Small batches, a breath
+          # between them, and a real backoff when refused.
+          upload_chunk () {
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if gh release upload "$TAG" "$@" --clobber; then return 0; fi
+              echo "::warning::upload refused (attempt ${attempt}/5) -- backing off 90s (GitHub secondary rate limit)"
+              sleep 90
+            done
+            return 1
+          }
+          shopt -s nullglob
+          deb_list=( *.deb )
+          shopt -u nullglob
+          for (( i=0; i<${#deb_list[@]}; i+=10 )); do
+            upload_chunk "${deb_list[@]:i:10}"
+            sleep 3
+          done
           gh release upload "$TAG" Packages Packages.gz Release --clobber
           # Convenience: the bootstrap zip of the same build.
           cd "../../../bootstrap/${FLAVOR}"
