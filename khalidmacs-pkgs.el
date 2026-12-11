@@ -53,7 +53,11 @@
                   :rev "2c9c500a2aade9fe4f106edebc786c390c614145"))
     (emacs-purple . (:url "https://github.com/khaalidrafi/emacs-purple.git"))
     (lark-org . (:url "https://github.com/khaalidrafi/lark-org.git"
-               :rev "f95e4acc596140818c41096a9ccfd10433b14f22"))
+               ;; f9a9922: the history-pagination fix (page_token
+               ;; was fetched but never sent back, so page 1
+               ;; repeated) + android $PREFIX detection (branch
+               ;; ai/pagination-android, 2026-12-11).
+               :rev "f9a992208f2e71d420353da26dcec31f9f08b8d6"))
     (org-roam-lite-ui . (:url "https://github.com/khaalidrafi/org-roam-lite-ui.git"))
     (org-roadmap . (:url "https://github.com/khaalidrafi/org-roadmap.git"))
     (org-learn . (:url "https://github.com/khaalidrafi/org-learn.el.git"))
