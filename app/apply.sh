@@ -249,6 +249,62 @@ cp "${awqat_dir}/org-awqat.el" "${awqat_site_lisp}/"
 grep -q 'org-awqat-format-hijri-arabic' "${awqat_site_lisp}/org-awqat.el" || {
     echo "error: the pinned org-awqat.el predates the Arabic Hijri formatter (pin 52074ef+)" >&2; exit 1; }
 
+# --------------------------------------------------- completion + comm pins
+# vertico + orderless + marginalia + telega-org, single-EL packages
+# pinned and bundled in the pack like org-awqat (Owner order, Discord
+# 2026-12-11: "khalidmacs-android doesn't have vertico, telega-org
+# which it had earlier") -- completion and the Org chat list work from
+# the very first boot, no network fleet install needed.  The fleet
+# entries stay (a Termux install upgrades them as ordinary packages).
+# telega itself is NOT bundled (tdlib + server build); telega-org.el
+# needs telega only at runtime.
+completion_pin_dir="$(mktemp -d)"
+trap 'rm -rf "${psa_dir}" "${awqat_dir}" "${completion_pin_dir}"' EXIT
+for pkg_spec in vertico orderless marginalia telega-org; do
+    pin="${HERE}/app/pins/${pkg_spec}.txt"
+    [ -f "${pin}" ] || { echo "error: ${pin} missing" >&2; exit 1; }
+    pin_repo="$(sed -n 's/^repo=//p' "${pin}")"
+    pin_commit="$(sed -n 's/^commit=//p' "${pin}")"
+    [ -n "${pin_repo}" ] && [ -n "${pin_commit}" ] || {
+        echo "error: ${pkg_spec} pin incomplete" >&2; exit 1; }
+    pin_dir="${completion_pin_dir}/${pkg_spec}"
+    mkdir -p "${pin_dir}"
+    git init -q "${pin_dir}"
+    git -C "${pin_dir}" remote add origin "${pin_repo}"
+    git -C "${pin_dir}" fetch --depth 1 origin "${pin_commit}"
+    git -C "${pin_dir}" checkout -q FETCH_HEAD
+    [ -s "${pin_dir}/${pkg_spec}.el" ] || {
+        echo "error: ${pkg_spec}.el empty at the pin (drift?)" >&2; exit 1; }
+    cp "${pin_dir}/${pkg_spec}.el" "${site_lisp}/"
+    # Content drift gates: each bundled EL must actually be its package.
+    grep -q "${pkg_spec}" "${site_lisp}/${pkg_spec}.el" || {
+        echo "error: bundled ${pkg_spec}.el does not mention ${pkg_spec} (wrong file at the pin?)" >&2; exit 1; }
+done
+
+# ------------------------------------------------------------- lark-cli pin
+# The official Lark CLI, a static linux-arm64 Go binary, bundled in
+# the pack (Owner order, Discord 2026-12-11: "bundle lark-cli with
+# Khalidmacs Android") so `lark-org' route `cli' works offline from
+# first boot: personal/khalid-comm.el installs it into $PREFIX/bin
+# (khalidmacs-lark-cli-install-from-pack) and `lark-org-cli-login'
+# finishes the one-time auth.  Other arches fall back to M-x
+# lark-org-cli-install (the in-Emacs downloader).
+lark_pin="${HERE}/app/pins/lark-cli.txt"
+[ -f "${lark_pin}" ] || { echo "error: ${lark_pin} missing" >&2; exit 1; }
+lark_url="$(sed -n 's/^url=//p' "${lark_pin}")"
+lark_sha256="$(sed -n 's/^sha256=//p' "${lark_pin}")"
+[ -n "${lark_url}" ] && [ -n "${lark_sha256}" ] || {
+    echo "error: lark-cli pin incomplete" >&2; exit 1; }
+lark_dir="$(mktemp -d)"
+trap 'rm -rf "${psa_dir}" "${awqat_dir}" "${completion_pin_dir}" "${lark_dir}"' EXIT
+curl -fsSL --retry 3 "${lark_url}" -o "${lark_dir}/lark-cli.tar.gz"
+printf '%s  %s\n' "${lark_sha256}" "${lark_dir}/lark-cli.tar.gz" | sha256sum -c - || {
+    echo "error: lark-cli tarball sha256 mismatch (pin stale?)" >&2; exit 1; }
+tar -xf "${lark_dir}/lark-cli.tar.gz" -C "${lark_dir}"
+[ -s "${lark_dir}/lark-cli" ] || {
+    echo "error: no lark-cli member inside the pinned tarball" >&2; exit 1; }
+cp "${lark_dir}/lark-cli" "${site_lisp}/lark-cli"
+
 # ------------------------------------------------------------ autofill label
 # GONE as a patch (Owner order 2026-12-01): the base generates the
 # label from -Papp.autofillLabel (emacshell >= v0.2.3); this repo's

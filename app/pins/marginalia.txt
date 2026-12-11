@@ -1,0 +1,12 @@
+# marginalia, bundled in the Khalidmacs pack from first boot (Owner
+# order, Discord 2026-12-11: "khalidmacs-android doesn't have vertico
+# [...] which it had earlier").
+#
+# minad/marginalia @ main (public repo; app/apply.sh clones it and
+# copies marginalia.el into the pack).  Bump DELIBERATELY.
+# Single-file package; the fleet entry stays for Termux upgrades.
+#
+# 381af58 (2026-10-10): current main.
+repo=https://github.com/minad/marginalia
+branch=main
+commit=381af583d2530796b9955ff2fe0cba3ad3119943

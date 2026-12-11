@@ -1,0 +1,17 @@
+# lark-cli, the official Lark CLI (MIT, github.com/larksuite/cli),
+# bundled in the Khalidmacs pack from first boot (Owner order,
+# Discord 2026-12-11: "bundle lark-cli with Khalidmacs Android").
+#
+# Static Go build for linux-arm64 -- runs on Android natively, no
+# proot, no glibc dance (the lark-org termux/README.org law).  The
+# pack ships the binary next to its ELs; on first boot
+# personal/khalid-comm.el installs it into $PREFIX/bin (see
+# khalidmacs-lark-cli-install-from-pack).  amd64/riscv64 devices
+# fall back to M-x lark-org-cli-install, the in-Emacs downloader.
+# Bump DELIBERATELY: url + sha256 both (sha256 verified against the
+# release checksums.txt at pin time).
+#
+# 1.0.101 (2026-12-08 release set).
+url=https://github.com/larksuite/cli/releases/download/v1.0.101/lark-cli-1.0.101-linux-arm64.tar.gz
+version=1.0.101
+sha256=0d464632c2ab595c454de36f42f0d85d7e2f26dbc5254cd863effaabc0fcba8a

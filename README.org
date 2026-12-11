@@ -38,6 +38,36 @@ with =use-package= installed, and the job fails if any file produced no
 display or the sibling repos.  Warnings are reported but not fatal, since
 a config legitimately refers to packages a runner does not have.
 
+* Lark from Emacs on Android
+
+Lark Messenger chats read and write as Org buffers through
+=khaalidrafi/lark-org= (ORG-CHAT-STANDARD v1.1).  On the phone
+everything needed ships inside the app: =lark-org.el= rides the
+package fleet, and the official =lark-cli= binary (static Go,
+linux-arm64) is bundled in the =khalidmacs= pack and installed into
+=$PREFIX/bin= automatically on first boot
+(=khalidmacs-lark-cli-install-from-pack= in =personal/khalid-comm.el=).
+
+One-time setup on the phone:
+
+1. Open the Khalidmacs app (or Termux Emacs with this config).
+2. =M-x lark-org-cli-login= — the CLI prints an authorization URL;
+   copy it into any browser (Termux ships no opener by default;
+   =termux-open-url= from termux-api works if you have it) and
+   approve.  Credentials live in the CLI's own store; Emacs never
+   sees them.
+3. =SPC l l= (=lark-org=) opens the chat list.  =SPC l n= jumps to
+   the first unread chat; inside a chat =RET= replies, =g= refreshes,
+   =j/k= move, =q= quits, and taps work (lark-org's
+   =lark-org-adapt-for-touch=).
+
+The config sets =lark-org-route= to =cli= on Android (the
+user-identity route: no Lark app id, no app secret in auth-source).
+On non-arm64 devices without the bundled binary, =M-x
+lark-org-cli-install= downloads it instead.  The =api= route (app
+identity, =lark-org-app-id= + auth-source secret) works too, but
+lists only the chats the app was added to.
+
 * Related
 
 - =khaalidrafi/org-activity=, =khaalidrafi/agent-team.el=, and

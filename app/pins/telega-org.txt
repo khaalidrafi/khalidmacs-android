@@ -1,0 +1,17 @@
+# telega-org, bundled in the Khalidmacs pack from first boot (Owner
+# order, Discord 2026-12-11: "khalidmacs-android doesn't have [...]
+# telega-org which it had earlier").
+#
+# khaalidrafi/telega-org @ ai/main (public repo; app/apply.sh clones
+# it and copies telega-org.el into the pack).  Same pin the fleet
+# entry in khalidmacs-pkgs.el carries -- the bundled personal
+# config's :after telega wiring was written against it.  Bump
+# DELIBERATELY, and keep khalidmacs-pkgs.el's :rev in lockstep.
+# telega itself stays a fleet install (tdlib + server build, far too
+# big to bundle); telega-org.el only needs telega at RUNTIME.
+#
+# 2c9c500: the fleet pin (Org chat list, telega-org-list /
+# telega-org-jump-to-unread).
+repo=https://github.com/khaalidrafi/telega-org
+branch=ai/main
+commit=2c9c500a2aade9fe4f106edebc786c390c614145

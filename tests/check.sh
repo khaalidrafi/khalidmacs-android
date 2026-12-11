@@ -347,6 +347,34 @@ PSA_COMMIT="$(git -C "${MOCK_PSA}" rev-parse HEAD)"
 MOCK_KM="${WORK}/mock_km"
 cp -a "${ROOT}" "${MOCK_KM}"
 printf 'repo=file://%s\ncommit=%s\n' "${MOCK_PSA}" "${PSA_COMMIT}" > "${MOCK_KM}/app/pins/password-store-android.txt"
+
+# The completion + comm pin mocks (hermetic like psa, Owner order
+# 2026-12-11): ONE local git repo holding the four single-EL
+# packages (vertico, orderless, marginalia, telega-org) and a local
+# tarball standing in for the lark-cli release asset.
+MOCK_FLEET="${WORK}/mock_fleet"
+mkdir -p "${MOCK_FLEET}"
+printf ';;; vertico.el --- vertico completion UI (vertico-mode)\n' > "${MOCK_FLEET}/vertico.el"
+printf ';;; orderless.el --- orderless completion style\n' > "${MOCK_FLEET}/orderless.el"
+printf ';;; marginalia.el --- marginalia annotations (marginalia-mode)\n' > "${MOCK_FLEET}/marginalia.el"
+printf ';;; telega-org.el --- telega-org chat list (telega-org-list)\n' > "${MOCK_FLEET}/telega-org.el"
+git init -q "${MOCK_FLEET}"
+git -C "${MOCK_FLEET}" config user.name test
+git -C "${MOCK_FLEET}" config user.email test@example.com
+git -C "${MOCK_FLEET}" add .
+git -C "${MOCK_FLEET}" commit -q -m "mock completion fleet"
+FLEET_COMMIT="$(git -C "${MOCK_FLEET}" rev-parse HEAD)"
+for f in vertico orderless marginalia telega-org; do
+    printf 'repo=file://%s\ncommit=%s\n' "${MOCK_FLEET}" "${FLEET_COMMIT}" > "${MOCK_KM}/app/pins/${f}.txt"
+done
+MOCK_LARK_DIR="${WORK}/mock_lark"
+mkdir -p "${MOCK_LARK_DIR}"
+printf '#!/system/bin/sh\necho mock lark-cli\n' > "${MOCK_LARK_DIR}/lark-cli"
+LARK_TGZ="${WORK}/lark-cli-mock.tar.gz"
+tar -czf "${LARK_TGZ}" -C "${MOCK_LARK_DIR}" lark-cli
+LARK_SHA256="$(sha256sum "${LARK_TGZ}" | cut -d' ' -f1)"
+printf 'url=file://%s\nversion=mock\nsha256=%s\n' "${LARK_TGZ}" "${LARK_SHA256}" > "${MOCK_KM}/app/pins/lark-cli.txt"
+
 bash "${MOCK_KM}/app/apply.sh" "${MOCK_ES}"
 # Running apply.sh a second time must remain idempotent.
 bash "${MOCK_KM}/app/apply.sh" "${MOCK_ES}"
@@ -375,6 +403,15 @@ for f in khalid-keybindings khalid-comm khalid-llm khalid-org; do
     [ -f "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/${f}.el" ] \
         || { echo "error: ${f}.el not bundled into the pack" >&2; exit 1; }
 done
+# The completion + comm pins land in the pack from first boot (Owner
+# order, Discord 2026-12-11): vertico, orderless, marginalia,
+# telega-org and the lark-cli binary.
+for f in vertico orderless marginalia telega-org; do
+    [ -s "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/${f}.el" ] \
+        || { echo "error: ${f}.el not bundled into the pack" >&2; exit 1; }
+done
+[ -s "${MOCK_ES}/app/src/emacshell/assets/emacshell/khalidmacs/lark-cli" ] \
+    || { echo "error: lark-cli not bundled into the pack" >&2; exit 1; }
 ! grep -q '<string name="autofill_service_label"' "${MOCK_ES}/feature-autofill/src/main/res/values/strings.xml"
 
 echo "check.sh: ALL CHECKS PASSED"

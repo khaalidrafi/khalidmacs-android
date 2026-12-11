@@ -41,9 +41,19 @@
                (fboundp 'set-fontset-font))
       (when (find-font (font-spec :family "Symbols Nerd Font Mono") target)
         (set-fontset-font t 'unicode "Symbols Nerd Font Mono" nil 'prepend))
-      (dolist (font '("Noto Sans Arabic" "Noto Sans Bengali"))
-        (when (find-font (font-spec :family font) target)
-          (set-fontset-font "fontset-default" nil font nil 'prepend)))
+      ;; Arabic: the Noto Sans cut, prepended for the whole default
+      ;; fontset (Android shapes Arabic through it).
+      (when (find-font (font-spec :family "Noto Sans Arabic") target)
+        (set-fontset-font "fontset-default" nil "Noto Sans Arabic" nil 'prepend))
+      ;; Bangla: NOTO BENGALI (Owner order, Discord 2026-12-11: "set
+      ;; its Bangla font to Noto Bengali"), falling back to Noto Sans
+      ;; Bengali only when the serif cut is not installed (stock
+      ;; Android ships the Sans family system-wide).
+      (let ((bangla (seq-find (lambda (f)
+                                (find-font (font-spec :family f) target))
+                              '("Noto Bengali" "Noto Sans Bengali"))))
+        (when bangla
+          (set-fontset-font "fontset-default" nil bangla nil 'prepend)))
       (setq use-default-font-for-symbols nil)
       (when (find-font (font-spec :family "Symbola") target)
         (set-fontset-font t 'symbol "Symbola" nil 'prepend))

@@ -211,6 +211,62 @@ After cloning emacs-purple, build the daemon per its USAGE-ANDROID.org."
    "ll" 'lark-org
    "ln" 'lark-org-jump-unread))
 
+;; lark-cli from the pack (Owner order, Discord 2026-12-11: "bundle
+;; lark-cli with Khalidmacs Android"): the official Lark CLI is a
+;; static linux-arm64 Go binary shipped INSIDE this pack (same
+;; directory as this file -- ~/.emacs.d/site-lisp/khalidmacs/).  On
+;; first boot it is installed into $PREFIX/bin once; afterwards
+;; `lark-org-cli-login' + route `cli' complete the one-time setup.
+;; Non-arm64 devices (or a pack without the binary) fall back to
+;; M-x lark-org-cli-install, the in-Emacs downloader.
+(defvar lark-org-route)
+(defvar lark-org-cli-program)
+
+(defun khalidmacs-lark-cli-install-from-pack ()
+  "Install the bundled lark-cli binary into $PREFIX/bin (idempotent).
+Returns non-nil when `lark-cli' is executable, whichever way it got
+there -- bundled copy, earlier install, or a system package."
+  (interactive)
+  (let* ((prefix (or (getenv "PREFIX")
+                     (expand-file-name "usr" "~/")))
+         (bin-dir (expand-file-name "bin" prefix))
+         (dest (expand-file-name "lark-cli" bin-dir))
+         (pack-dir (file-name-directory (or load-file-name
+                                             buffer-file-name)))
+         (bundled (and pack-dir
+                       (expand-file-name "lark-cli" pack-dir))))
+    (cond ((executable-find "lark-cli") t)
+          ((not (and bundled (file-exists-p bundled)))
+           (message "khalidmacs: no bundled lark-cli; use M-x lark-org-cli-install")
+           nil)
+          (t
+           (make-directory bin-dir t)
+           (copy-file bundled dest t)
+           (set-file-modes dest #o755)
+           (message "khalidmacs: lark-cli installed to %s" dest)
+           (executable-find "lark-cli")))))
+
+;; Run once the pack is loaded (window-setup time in the app); a
+;; standalone Termux Emacs load is equally fine -- it is a no-op when
+;; lark-cli already runs.
+(when (and (eq system-type 'android)
+           (fboundp 'khalidmacs-lark-cli-install-from-pack))
+  (khalidmacs-lark-cli-install-from-pack))
+
+;; Route `cli' (the user-identity route: no app id / app secret) and
+;; make sure $PREFIX/bin is visible to `executable-find' before
+;; lark-org ever resolves the program.
+(when (eq system-type 'android)
+  (let* ((prefix (or (getenv "PREFIX")
+                     (expand-file-name "usr" "~/")))
+         (bin-dir (expand-file-name "bin" prefix)))
+    (unless (member bin-dir (parse-colon-path (getenv "PATH")))
+      (setenv "PATH" (concat bin-dir path-separator (getenv "PATH"))))
+    (add-to-list 'exec-path bin-dir)
+    ;; lark-org defers every backend call, so this is safe at load:
+    ;; it only picks the default route.
+    (setq-default lark-org-route 'cli)))
+
 ;; Org link type for telega.  On the PC this comes from Guix's
 ;; emacs-telega-contrib; on the phone it exists only if the MELPA telega
 ;; build shipped it, so require it softly after org loads.

@@ -1,0 +1,15 @@
+# vertico, bundled in the Khalidmacs pack from first boot (Owner
+# order, Discord 2026-12-11: "khalidmacs-android doesn't have vertico
+# [...] which it had earlier").
+#
+# minad/vertico @ master (public repo; app/apply.sh clones it and
+# copies vertico.el into the pack).  Bump DELIBERATELY.  Single-file
+# package: the pack bundles just vertico.el (vertico-mode is all
+# personal/khalid-keybindings.el gates on with :if locate-library);
+# the fleet entry stays so a Termux install upgrades it as an
+# ordinary package.
+#
+# 9ab32eb (2026-12-01): current master.
+repo=https://github.com/minad/vertico
+branch=master
+commit=9ab32eb91b55a07ab5c72d53578f3970a265fe95

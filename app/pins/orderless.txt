@@ -1,0 +1,12 @@
+# orderless, bundled in the Khalidmacs pack from first boot (Owner
+# order, Discord 2026-12-11: "khalidmacs-android doesn't have vertico
+# [...] which it had earlier").
+#
+# oantolin/orderless @ master (public repo; app/apply.sh clones it
+# and copies orderless.el into the pack).  Bump DELIBERATELY.
+# Single-file package; the fleet entry stays for Termux upgrades.
+#
+# 4ca773f (2026-11-28): current master.
+repo=https://github.com/oantolin/orderless
+branch=master
+commit=4ca773f20884ce49d142bd9f45da067edb415473
